@@ -3,7 +3,7 @@ import { useDispatch } from "react-redux";
 import { authSuccess } from "@/features/auth/authSlice";
 import api from "@/features/auth/authApi";
 import { useNavigate, Link } from "react-router-dom";
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import GoogleAuthButton from "./GoogleLogin";
 import { User, Mail, Lock, Terminal } from "lucide-react";
 import { MagicCard } from "@/components/ui/magic-card";

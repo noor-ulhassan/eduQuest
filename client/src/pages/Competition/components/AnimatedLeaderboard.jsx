@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 // motion IS used via motion.div / motion.span in JSX — ESLint doesn't track namespace access
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence } from "motion/react";
 import { Crown, Flame, Check, Skull, Zap } from "lucide-react";
 import { playRankChangeSound } from "@/lib/sound";
 

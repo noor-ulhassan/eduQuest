@@ -15,7 +15,7 @@ import {
   generateProblems,
 } from "../../features/playground/playgroundApi";
 import { getAdminCourses } from "../../features/workspace/courseApi";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence } from "motion/react";
 import { toast } from "sonner";
 import {
   Code, Edit3, Plus, Trash2, Save, X, Settings,

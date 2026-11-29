@@ -7,7 +7,7 @@ import {
   Terminal,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 
 const TABS = [
   { key: "task", label: "Task", Icon: FileCode2 },

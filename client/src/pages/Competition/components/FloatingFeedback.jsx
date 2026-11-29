@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence } from "motion/react";
 import { Flame, HeartCrack, Check, X } from "lucide-react";
 
 const FloatingFeedback = ({ result, comboCount, triggerKey }) => {

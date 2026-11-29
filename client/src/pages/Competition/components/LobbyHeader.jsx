@@ -1,6 +1,6 @@
 import React from "react";
 import { ArrowLeft, Volume2, VolumeX } from "lucide-react";
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 
 const LobbyHeader = ({ isHost, onLeave, isMusicMuted, onToggleMusic }) => (
   <header className="flex items-center justify-between pb-5 border-b border-zinc-900/60">

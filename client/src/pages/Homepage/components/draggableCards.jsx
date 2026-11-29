@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence } from "motion/react";
 import { Play, CheckCircle2, Lock, Star } from "lucide-react";
 import { usePlaygroundProgress, useCurriculumsMetadata } from "../../../features/playground/usePlayground";
 

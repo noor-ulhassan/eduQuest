@@ -1,5 +1,5 @@
 import React from "react";
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import { Timer, RotateCcw, Home, Play } from "lucide-react";
 import Lottie from "lottie-react";
 

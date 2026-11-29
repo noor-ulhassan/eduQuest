@@ -1,6 +1,6 @@
 import React from "react";
 import { Copy, Check, Link2 } from "lucide-react";
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 
 const RoomCodeCard = ({ roomCode, copied, onCopyCode, onCopyLink }) => (
   <div

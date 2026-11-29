@@ -3,7 +3,7 @@ import { useSelector } from "react-redux";
 import { getLevelProgress } from "@/utils/levelUtils";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion } from "motion/react";
 import { useOutsideClick } from "@/hooks/use-outside-click";
 
 export const CloseIcon = () => {
