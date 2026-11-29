@@ -189,6 +189,7 @@ const Leaderboard = () => {
 
   useEffect(() => {
     fetchTab("global");
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- load the default tab once on mount
   }, []);
 
   const handleTabChange = (tabId) => {

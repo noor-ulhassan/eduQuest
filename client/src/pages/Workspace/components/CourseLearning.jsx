@@ -137,6 +137,7 @@ export default function CourseLearning({
       })
       .catch(() => { setLinkedByChapter({}); setLinkedProblems([]); });
     return () => { cancelled = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch per course; chapter changes are handled by the effect below
   }, [course?.courseId, course?.linkedPlayground]);
 
   // Swap current chapter's problems when navigating

@@ -101,6 +101,7 @@ export function usePlaygroundData({ language, location, setCode, setOutput, setT
     );
     setOutput(null);
     setTestResult(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- reset the editor only when a different problem is opened
   }, [currentProblem?.id]);
 
   const selectProblem = useCallback((prob, chapterId) => {
@@ -135,7 +136,7 @@ export function usePlaygroundData({ language, location, setCode, setOutput, setT
       const t = setTimeout(() => setShowCompletion(true), 900);
       return () => clearTimeout(t);
     }
-  }, [data, totalProblems, completedCount]);
+  }, [data, totalProblems, completedCount, setShowCompletion]);
 
   // Execution mode: read from curriculum doc, fall back based on language slug
   const executionMode =

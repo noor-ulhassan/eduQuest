@@ -27,7 +27,7 @@ const ProfileHeader = ({
         bannerUrl: user.bannerUrl || bannerUrl,
       });
     }
-  }, [user]);
+  }, [user, initialDisplayName, initialUsername, avatarUrl, bannerUrl]);
 
   // Helper for avatar initials
   const getInitials = (name) => {

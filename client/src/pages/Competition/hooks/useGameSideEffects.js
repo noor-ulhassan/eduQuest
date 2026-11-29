@@ -30,7 +30,7 @@ export function useGameSideEffects({
       setTimeout(() => confetti({ particleCount: 80, spread: 120, origin: { y: 0.3, x: 0.3 } }), 400);
       setTimeout(() => confetti({ particleCount: 80, spread: 120, origin: { y: 0.3, x: 0.7 } }), 700);
     }, 300);
-  }, [gameState, leaderboard, user]);
+  }, [gameState, leaderboard, user, confettiFired]);
 
   // ─── Lobby background music ───────────────────────────────────
   useEffect(() => {
@@ -51,7 +51,7 @@ export function useGameSideEffects({
       1000
     );
     return () => clearInterval(interval);
-  }, [currentGameMode, gameState, userFinished, questionIndex]);
+  }, [currentGameMode, gameState, userFinished, questionIndex, setBlitzQuestionTime]);
 
   // ─── Keyboard shortcuts: 1/2/3/4 for MCQ options ─────────────
   useEffect(() => {
@@ -74,7 +74,7 @@ export function useGameSideEffects({
       playTimerWarningSound();
     }
     prevTimerRef.current = timeRemaining;
-  }, [timeRemaining, gameState, userFinished]);
+  }, [timeRemaining, gameState, userFinished, prevTimerRef]);
 
   // ─── Client-side countdown timer ──────────────────────────────
   useEffect(() => {
@@ -89,5 +89,5 @@ export function useGameSideEffects({
         timerIntervalRef.current = null;
       }
     };
-  }, [gameState]);
+  }, [gameState, gameStartTimeRef, gameDurationRef, timerIntervalRef, setTimeRemaining]);
 }

@@ -361,7 +361,10 @@ const AdminCurriculum = () => {
     finally { setIsLoading(false); }
   };
 
-  useEffect(() => { if (selectedLanguage) fetchCurriculum(selectedLanguage); }, [selectedLanguage]);
+  useEffect(() => {
+    if (selectedLanguage) fetchCurriculum(selectedLanguage);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch only when the selected language changes
+  }, [selectedLanguage]);
 
   // ── Curriculum create ──
   const handleCreateCurriculum = async () => {

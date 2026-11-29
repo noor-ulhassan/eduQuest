@@ -10,6 +10,7 @@ const FloatingFeedback = ({ result, comboCount, triggerKey }) => {
     setVisible(true);
     const t = setTimeout(() => setVisible(false), 1200);
     return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- show once per answer (triggerKey), not when result changes
   }, [triggerKey]);
 
   if (!result) return null;

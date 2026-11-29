@@ -15,6 +15,7 @@ export const InfiniteMovingCards = ({
 
   useEffect(() => {
     addAnimation();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- must run once: it clones the list items
   }, []);
   const [start, setStart] = useState(false);
   function addAnimation() {

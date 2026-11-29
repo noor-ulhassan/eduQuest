@@ -52,7 +52,7 @@ const useCountUp = (target, duration = 1500) => {
       } else setCount(Math.floor(start));
     }, 16);
     return () => clearInterval(timer);
-  }, [target]);
+  }, [target, duration]);
   return count;
 };
 
@@ -61,6 +61,7 @@ const FloatingXP = ({ onDone }) => {
   useEffect(() => {
     const t = setTimeout(onDone, 1000);
     return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once; onDone is a new function on every parent render
   }, []);
   return (
     <span

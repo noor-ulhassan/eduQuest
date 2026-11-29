@@ -18,7 +18,6 @@ export function useCodeExecution({
   currentProblem,
   isLivePreview,
   isReact,
-  executionMode,
   data,
   iframeRef,
   activeTask,
@@ -289,7 +288,7 @@ export function useCodeExecution({
     }
   }, [
     code, currentProblem, isRunning, language, isLivePreview, isReact,
-    executionMode, data, iframeRef,
+    data, iframeRef,
     setCompletedProblems, fireBonusToasts, handleGamificationReward,
   ]);
 
@@ -334,7 +333,7 @@ export function useCodeExecution({
     } finally {
       setIsRunningTask(false);
     }
-  }, [activeTask, code, language, isRunningTask, executionMode, data]);
+  }, [activeTask, code, language, isRunningTask, data]);
 
   // Keyboard shortcut Ctrl/Cmd+Enter to run code
   useEffect(() => {

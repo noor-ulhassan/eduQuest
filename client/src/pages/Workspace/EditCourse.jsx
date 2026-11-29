@@ -27,6 +27,7 @@ function EditCourse() {
 
   useEffect(() => {
     if (courseId) fetchCourse();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch only when courseId changes
   }, [courseId]);
 
   const fetchCourse = async () => {
