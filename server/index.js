@@ -31,6 +31,13 @@ const app = express();
 const httpServer = http.createServer(app);
 const PORT = process.env.PORT;
 
+// When deployed behind a reverse proxy (Render, Railway, Nginx...), set
+// TRUST_PROXY (usually "1") so rate limits see the real client IP.
+if (process.env.TRUST_PROXY) {
+  const tp = process.env.TRUST_PROXY;
+  app.set("trust proxy", /^\d+$/.test(tp) ? Number(tp) : tp === "true" ? true : tp);
+}
+
 const io = new Server(httpServer, {
   cors: {
     origin: process.env.CLIENT_URL || "http://localhost:5173",
