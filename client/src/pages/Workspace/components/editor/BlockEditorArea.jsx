@@ -13,7 +13,7 @@ import {
 } from "@dnd-kit/sortable";
 import { nanoid } from "nanoid";
 import { Loader2, Plus } from "lucide-react";
-import toast from "react-hot-toast";
+import { toast } from "sonner";
 import {
   getChaptersByCourse,
   updateChapter,

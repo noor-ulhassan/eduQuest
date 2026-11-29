@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useDispatch } from "react-redux";
-import toast from "react-hot-toast";
+import { toast } from "sonner";
 import confetti from "canvas-confetti";
 import { executeCode } from "../../../lib/piston";
 import { updateUserStats } from "../../../features/auth/authSlice";

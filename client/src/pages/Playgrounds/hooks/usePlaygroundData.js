@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import toast from "react-hot-toast";
+import { toast } from "sonner";
 import { getMonacoLanguage } from "../../../lib/piston";
 import { useCurriculum, useLanguageProgress } from "../../../features/playground/usePlayground";
 import { enrollInPlayground } from "../../../features/playground/playgroundApi";

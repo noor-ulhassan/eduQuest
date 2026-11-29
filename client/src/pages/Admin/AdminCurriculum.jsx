@@ -16,7 +16,7 @@ import {
 } from "../../features/playground/playgroundApi";
 import { getAdminCourses } from "../../features/workspace/courseApi";
 import { motion, AnimatePresence } from "framer-motion";
-import toast from "react-hot-toast";
+import { toast } from "sonner";
 import {
   Code, Edit3, Plus, Trash2, Save, X, Settings,
   ChevronDown, ChevronRight, Layers, Sparkles,
