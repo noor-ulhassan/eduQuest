@@ -262,8 +262,6 @@ const EditProfileModal = ({ isOpen, onClose, initialData }) => {
 
     setSaving(true);
     try {
-      let updatedUser = { ...initialData, name: displayName, username };
-
       // Upload banner first if a new file was selected
       if (bannerFile) {
         try {
@@ -272,8 +270,7 @@ const EditProfileModal = ({ isOpen, onClose, initialData }) => {
           const bannerRes = await api.post("/user/banner", formData, {
             headers: { "Content-Type": "multipart/form-data" },
           });
-          if (bannerRes.data?.success && bannerRes.data?.user) {
-            updatedUser = bannerRes.data.user;
+          if (bannerRes?.success && bannerRes.data?.user) {
             dispatch(authSuccess({ user: bannerRes.data.user }));
           }
         } catch (bannerErr) {
@@ -291,8 +288,7 @@ const EditProfileModal = ({ isOpen, onClose, initialData }) => {
           const avatarRes = await api.post("/user/avatar", formData, {
             headers: { "Content-Type": "multipart/form-data" },
           });
-          if (avatarRes.data?.success && avatarRes.data?.user) {
-            updatedUser = avatarRes.data.user;
+          if (avatarRes?.success && avatarRes.data?.user) {
             dispatch(authSuccess({ user: avatarRes.data.user }));
           }
         } catch (avatarErr) {
@@ -308,20 +304,11 @@ const EditProfileModal = ({ isOpen, onClose, initialData }) => {
         username: username.trim() || undefined,
       });
       
-      if (profileRes.data?.success && profileRes.data?.user) {
-        updatedUser = profileRes.data.user;
+      if (profileRes?.success && profileRes.data?.user) {
+        // Updating Redux re-renders the profile header with the new data.
         dispatch(authSuccess({ user: profileRes.data.user }));
-      toast.success("Profile updated successfully");
-      if (typeof onSave === "function") {
-        onSave({ 
-          ...updatedUser, 
-          name: displayName, 
-          username, 
-          avatarUrl: updatedUser?.avatarUrl,
-          bannerUrl: updatedUser?.bannerUrl 
-        });
-      }
-      onClose();
+        toast.success("Profile updated successfully");
+        onClose();
       } else {
         throw new Error("Profile update failed");
       }

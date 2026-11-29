@@ -29,11 +29,6 @@ const ProfileHeader = ({
     }
   }, [user]);
 
-  const handleSave = (updatedData) => {
-    setProfile(updatedData);
-    console.log("Profile updated:", updatedData);
-  };
-
   // Helper for avatar initials
   const getInitials = (name) => {
     return name
@@ -114,7 +109,6 @@ const ProfileHeader = ({
       <EditProfileModal
         isOpen={isEditOpen}
         onClose={() => setIsEditOpen(false)}
-        onSave={handleSave}
         initialData={profile}
       />
     </>
