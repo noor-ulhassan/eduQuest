@@ -28,9 +28,12 @@ export function initializeSocket(io) {
       const user    = await User.findById(decoded.id).select("name email avatarUrl xp level");
       if (!user) return next(new Error("User not found"));
 
-      const results       = await CompetitionResult.find({ userId: user._id, status: "completed" });
-      const wins          = results.filter(r => r.rank === 1).length;
-      const winPercentage = results.length > 0 ? Math.round((wins / results.length) * 100) : 0;
+      // Count in the DB instead of loading every past result on each connect.
+      const [played, wins] = await Promise.all([
+        CompetitionResult.countDocuments({ userId: user._id, status: "completed" }),
+        CompetitionResult.countDocuments({ userId: user._id, status: "completed", rank: 1 }),
+      ]);
+      const winPercentage = played > 0 ? Math.round((wins / played) * 100) : 0;
 
       socket.user = { id: user._id.toString(), name: user.name, email: user.email, avatarUrl: user.avatarUrl, xp: user.xp, level: user.level || 1, winPercentage };
       next();
