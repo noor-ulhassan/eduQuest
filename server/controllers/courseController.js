@@ -88,11 +88,25 @@ export const geminiCourseGenerator = asyncHandler(async (req, res) => {
   );
 });
 
+// Drafts are only visible to admins, the course author, and students who
+// enrolled before it was unpublished (so their progress isn't lost).
+async function canViewCourse(course, user) {
+  if (course.isPublished) return true;
+  if (user?.role === "admin" || course.userEmail === user?.email) return true;
+  return Boolean(
+    await Enrollment.exists({ courseId: course.courseId, userEmail: user?.email }),
+  );
+}
+
 export const getCourseById = asyncHandler(async (req, res) => {
   const { courseId } = req.params;
 
   const course = await Course.findOne({ courseId: courseId });
   if (!course) throw new ApiError(404, "Course not found");
+
+  if (!(await canViewCourse(course, req.user))) {
+    throw new ApiError(404, "Course not found");
+  }
 
   return res.status(200).json(new ApiResponse(200, { course }));
 });
@@ -281,6 +295,11 @@ export const enrollToCourse = asyncHandler(async (req, res) => {
           "User is already enrolled",
         ),
       );
+  }
+
+  const course = await Course.findOne({ courseId });
+  if (!course || !(await canViewCourse(course, req.user))) {
+    throw new ApiError(404, "Course not found");
   }
 
   const newEnrollment = await Enrollment.create({
