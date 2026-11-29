@@ -5,124 +5,121 @@ EduQuest is a computer science education platform featuring interactive coding e
 ## Key Features
 
 ### Interactive Coding Playgrounds
-- Support for HTML, CSS, JavaScript, and Python
-- Real-time code compilation and testing
-- Progressive difficulty challenges
-- Automated testing and immediate feedback
+- JavaScript, Python and C++ problems run on a self-hosted Piston code runner
+- HTML, CSS and React problems run live in the browser
+- Progressive difficulty challenges with hints and per-problem discussions
+- Code solutions are re-checked on the server before XP is awarded
 
 ### Competitive Programming
-- Multiple competition modes including Classic, Scenario, Debug Detective, Production Outage, Code Refactor, and Missing Link
-- Real-time multiplayer synchronization
-- Global and friend leaderboards
+- Real-time multiplayer rooms over Socket.io
+- Game modes: Classic, Duel, Team, Survival, Blitz, Practice
+- Question types: Classic, Scenario, Debug Detective, Production Outage, Visual Interactive
+- AI-generated questions for any topic
+- Solo and Practice matches are unranked (no XP or wins)
 
 ### AI-Assisted Learning
-- Structured course generation based on user-provided topics
-- PDF processing for automated summarization and quiz generation
-- Context-aware progressive hints for problem solving
+- Structured course generation from a topic (admins)
+- PDF upload with chat, explanations and quiz generation (RAG on MongoDB Atlas Vector Search)
+- Course mentor chat and flashcards
 
 ### Social and Gamification
-- Experience points (XP) and level progression
-- Achievement badges and daily streaks
-- Social feeds, discussion forums, and peer connections
+- XP, levels and leagues (Bronze → Grandmaster)
+- Achievements, daily/weekly quests, streaks with shields
+- Global, playground, competition, learner and weekly leaderboards
+- Discussion forums
 
 ## System Architecture
 
-- **Frontend**: React, Vite, Tailwind CSS, Radix UI, Redux Toolkit, Monaco Editor, Socket.io Client
-- **Backend**: Node.js, Express, MongoDB (Mongoose), Socket.io, JSON Web Tokens (JWT)
-- **External Integrations**: Google Gemini API, Cloudinary, Piston Code Executor, Google OAuth
+- **Frontend**: React 19, Vite, Tailwind CSS, Radix UI, Redux Toolkit, TanStack Query, Monaco Editor, Socket.io client
+- **Backend**: Node.js, Express 5, MongoDB (Mongoose), Socket.io, JWT (httpOnly cookie)
+- **External services**: Google Gemini (Groq fallback), Cloudinary, Piston code runner, Google OAuth
 
 ## Prerequisites
 
-- Node.js 18.0.0 or higher
-- npm 9.0.0 or higher
-- MongoDB 5.0 or higher (local or cloud instance)
-- Google AI API Key
+- Node.js 18 or higher (CI uses Node 22)
+- MongoDB Atlas cluster (local MongoDB works for everything except document search)
+- Google Gemini API key
+- Docker, for the Piston code runner
 
 ## Installation
 
-1. Clone the repository:
-   ```bash
-   git clone <repository-url>
-   cd eduQuest
-   ```
+```bash
+git clone <repository-url>
+cd eduQuest
 
-2. Install dependencies:
-   ```bash
-   # Install root dependencies
-   npm install
+cd client && npm install
+cd ../server && npm install
+```
 
-   # Install client dependencies
-   cd client
-   npm install
-
-   # Install server dependencies
-   cd ../server
-   npm install
-   ```
+The server has an `.npmrc` with `legacy-peer-deps=true`; without it, LangChain's optional peer dependencies make `npm install` fail.
 
 ## Configuration
 
-Copy the example environment files and configure the necessary variables.
+Copy the example env files and fill them in:
 
-**Server Environment (`server/.env`)**
-```env
-PORT=5000
-NODE_ENV=development
-MONGODB_URI=mongodb://localhost:27017/eduquest
-JWT_SECRET=your-jwt-secret
-JWT_EXPIRE=7d
-GOOGLE_CLIENT_ID=your-google-client-id
-GOOGLE_CLIENT_SECRET=your-google-client-secret
-GOOGLE_AI_API_KEY=your-gemini-api-key
-CLOUDINARY_CLOUD_NAME=your-cloud-name
-CLOUDINARY_API_KEY=your-api-key
-CLOUDINARY_API_SECRET=your-api-secret
-CLIENT_URL=http://localhost:5173
+```bash
+cp server/.env.example server/.env
+cp client/.env.example client/.env
 ```
 
-**Client Environment (`client/.env`)**
-```env
-VITE_API_URL=http://localhost:5000
-VITE_SOCKET_URL=http://localhost:5000
-```
+Every variable is documented in [server/.env.example](server/.env.example) and [client/.env.example](client/.env.example). The important ones:
+
+| Variable | Where | Notes |
+|---|---|---|
+| `PORT` | server | Defaults to `8080` in the examples |
+| `MONGO_URI` | server | Atlas URI; document search needs a vector index named `vector_index` on `document_chunks` |
+| `JWT_SECRET` | server | Long random string |
+| `GEMINI_API_KEY`, `GROQ_API_KEY` | server | Groq is used when Gemini is rate limited |
+| `ADMIN_SECRET_KEY` | server | Needed to create admins through the hidden passcode field; unset means no one can |
+| `PISTON_URL` | server | Defaults to `http://localhost:2000/api/v2/execute` |
+| `TRUST_PROXY` | server | Set to `1` when deployed behind a reverse proxy |
+| `VITE_API_URL` | client | Full API base, e.g. `http://localhost:8080/api/v1` |
+| `VITE_GOOGLE_CLIENT_ID` | client | Same client ID as the server |
+
+`VITE_*` values end up in the browser bundle, so never put secrets in `client/.env`.
+
+### Code runner
+
+JavaScript, Python and C++ problems (and playground "Run") need a self-hosted [Piston](https://github.com/engineer-man/piston) instance on port 2000 with the runtimes listed in [server/utils/pistonRunner.js](server/utils/pistonRunner.js). Follow Piston's README to start the API container and install those runtimes. Without it, running code and saving progress on code problems will fail; HTML, CSS and React problems still work.
 
 ## Running the Application
 
-Start the development servers:
-
 ```bash
-# Start backend server
+# Backend (http://localhost:8080)
 cd server
 npm run dev
 
-# Start frontend development server in a new terminal
+# Frontend (http://localhost:5173), in a second terminal
 cd client
 npm run dev
 ```
 
-The application will be available at:
-- Frontend: http://localhost:5173
-- Backend API: http://localhost:5000
+For production, run the server with `npm start` and serve the client's `npm run build` output (`client/dist`).
 
 ## API Structure
 
-The backend provides the following main API routes:
-- `/api/v1/auth`: Registration, login, and Google OAuth
-- `/api/v1/playground`: Coding problems, submissions, and progress tracking
-- `/api/v1/competition`: Competition room management and real-time event handling
-- `/api/v1/ai`: Course generation, PDF processing, and dynamic question generation
+All routes are under `/api/v1`:
+
+- `/auth` – register, login, Google OAuth, logout
+- `/user` – profile, avatar/banner upload, analytics
+- `/playground`, `/curriculum`, `/code` – coding problems, progress, code execution
+- `/ai`, `/chapters` – course generation, enrollment, chapter progress, document chat/quiz
+- `/documents`, `/quiz-attempts` – PDF upload and quiz history
+- `/competition` – room info and stats (gameplay itself runs over Socket.io)
+- `/leaderboard`, `/quests`, `/suggestions`, `/discussions`, `/skills`
 
 ## Testing
 
 ```bash
-# Run client tests
 cd client
-npm test
+npm run lint
+npx vitest run
 
-# Run server tests
 cd ../server
 npm test
 ```
+
+CI (`.github/workflows/ci.yml`) runs client lint, tests and build plus server tests on every pull request.
 
 ## License
 
