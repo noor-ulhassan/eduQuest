@@ -1,7 +1,9 @@
+// Must be the first import: ES module imports are evaluated before this
+// file's body, so env vars have to be loaded before any other module reads them.
+import "dotenv/config";
 import express from "express";
 import http from "http";
 import { Server } from "socket.io";
-import dotenv from "dotenv";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import connectDB from "./database/dbConnect.js";
@@ -23,8 +25,7 @@ import skillRoute from "./routes/skillRoute.js";
 import suggestionRoute from "./routes/suggestionRoutes.js";
 import errorHandler from "./middleware/errorHandler.js";
 
-// 1. Load Environment Variables First
-dotenv.config({});
+// 1. Environment variables are loaded by the "dotenv/config" import above.
 
 // 2. Initialize Express App + HTTP Server + Socket.io
 const app = express();
