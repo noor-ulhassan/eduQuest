@@ -98,7 +98,7 @@ export function useCodeExecution({
       window.__runTest__=function(s){try{var r=new Function("doc",s)(document);window.parent.postMessage({type:"TEST_RESULT",success:r.success,message:r.message},__origin__);}catch(e){window.parent.postMessage({type:"TEST_RESULT",success:false,message:"Test error: "+e.message},__origin__);}};
       window.addEventListener("message",function(e){if(e.data&&e.data.type==="RUN_TEST")window.__runTest__(e.data.fn);});
       window.parent.postMessage({type:"IFRAME_READY"},__origin__);
-    <\/script>`;
+    </script>`;
     if (language === "css") {
       iframe.srcdoc = `<!DOCTYPE html><html><head><style>${code}</style></head><body>${currentProblem?.baseHtml || ""}${testBridge}</body></html>`;
     } else {
@@ -196,7 +196,7 @@ export function useCodeExecution({
             window.__runTest__=function(s){try{var r=new Function("doc",s)(document);window.parent.postMessage({type:"TEST_RESULT",success:r.success,message:r.message},"*");}catch(e){window.parent.postMessage({type:"TEST_RESULT",success:false,message:"Test error: "+e.message},"*");}};
             window.addEventListener("message",function(e){if(e.data&&e.data.type==="RUN_TEST")window.__runTest__(e.data.fn);});
             window.parent.postMessage({type:"IFRAME_READY"},"*");
-          <\/script>`;
+          </script>`;
           if (language === "css")
             iframe.srcdoc = `<!DOCTYPE html><html><head><style>${code}</style></head><body>${currentProblem?.baseHtml || ""}${testBridge}</body></html>`;
           else
