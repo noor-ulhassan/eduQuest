@@ -9,6 +9,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { computeAndSave } from "../services/SuggestionEngine.js";
+import { verifyPistonSolution } from "../services/solutionVerifier.js";
 
 export const trackLinkedAttempt = asyncHandler(async (req, res) => {
   const { exerciseId, courseId, chapterIndex, passed } = req.body;
@@ -95,9 +96,29 @@ export const enrollPlayground = asyncHandler(async (req, res) => {
   );
 });
 
+const alreadyCompletedResponse = (res, user) =>
+  res.status(200).json(
+    new ApiResponse(200, {
+      message: "Problem already completed",
+      alreadyCompleted: true,
+      user,
+    }),
+  );
+
+// Same fallback the client uses (usePlaygroundData) when executionMode is unset.
+const getExecutionMode = (curriculum) =>
+  curriculum.executionMode ||
+  (["html", "css"].includes(curriculum.language?.toLowerCase())
+    ? "livepreview"
+    : curriculum.language?.toLowerCase() === "react"
+      ? "react"
+      : "piston");
+
+const MAX_SUBMITTED_CODE = 50_000;
+
 export const completeProblem = asyncHandler(async (req, res) => {
   const userId = req.user._id;
-  const { language, problemId } = req.body;
+  const { language, problemId, code } = req.body;
 
   if (!language || !problemId) {
     throw new ApiError(400, "Missing required fields");
@@ -108,19 +129,60 @@ export const completeProblem = asyncHandler(async (req, res) => {
     throw new ApiError(400, "Unknown language curriculum");
   }
 
-  let baseXP = null;
-  let difficulty = "easy";
+  let problem = null;
   for (const chapter of curriculum.chapters) {
-    const prob = chapter.problems.find((p) => p.id === problemId);
-    if (prob) {
-      baseXP = prob.xp;
-      difficulty = prob.difficulty || "easy";
-      break;
-    }
+    problem = chapter.problems.find((p) => p.id === problemId) || null;
+    if (problem) break;
   }
 
-  if (baseXP === null) {
+  if (!problem) {
     throw new ApiError(400, "Unknown problem ID");
+  }
+  const baseXP = problem.xp;
+  const difficulty = problem.difficulty || "easy";
+
+  // Already solved: answer early, before spending a code-runner call.
+  const alreadyDone = await PlaygroundProgress.exists({
+    userId,
+    language,
+    completedProblems: problemId,
+  });
+  if (alreadyDone) return alreadyCompletedResponse(res, req.user);
+
+  // Code problems (JavaScript, Python, C++...) are re-checked on the server.
+  // Live-preview (HTML/CSS) and React tests need a real browser, so those
+  // are still checked in the student's browser only.
+  if (getExecutionMode(curriculum) === "piston" && problem.type !== "interactive") {
+    if (!problem.testFunction) {
+      throw new ApiError(400, "This problem has no tests to check");
+    }
+    if (typeof code !== "string" || !code.trim()) {
+      throw new ApiError(400, "Submit your code to save progress");
+    }
+    if (code.length > MAX_SUBMITTED_CODE) {
+      throw new ApiError(413, "Code is too long");
+    }
+
+    let verdict;
+    try {
+      verdict = await verifyPistonSolution({
+        language: curriculum.pistonLanguage || language,
+        code,
+        testFunction: problem.testFunction,
+      });
+    } catch (err) {
+      console.error("[Playground] Solution check failed:", err.message);
+      throw new ApiError(
+        503,
+        "The code runner is unavailable, so progress wasn't saved. Please try again.",
+      );
+    }
+    if (!verdict.supported) {
+      throw new ApiError(400, "This language can't be checked by the code runner");
+    }
+    if (!verdict.passed) {
+      throw new ApiError(422, "Your solution didn't pass the tests on the server");
+    }
   }
 
   const usedHints = req.body.usedHints === true;
@@ -143,13 +205,7 @@ export const completeProblem = asyncHandler(async (req, res) => {
   if (!updatedProgress) {
     const existing = await PlaygroundProgress.findOne({ userId, language });
     if (existing?.completedProblems.includes(problemId)) {
-      return res.status(200).json(
-        new ApiResponse(200, {
-          message: "Problem already completed",
-          alreadyCompleted: true,
-          user: req.user,
-        }),
-      );
+      return alreadyCompletedResponse(res, req.user);
     }
     try {
       await PlaygroundProgress.create({
@@ -160,13 +216,7 @@ export const completeProblem = asyncHandler(async (req, res) => {
       });
     } catch (createErr) {
       if (createErr.code !== 11000) throw createErr;
-      return res.status(200).json(
-        new ApiResponse(200, {
-          message: "Problem already completed",
-          alreadyCompleted: true,
-          user: req.user,
-        }),
-      );
+      return alreadyCompletedResponse(res, req.user);
     }
   }
 

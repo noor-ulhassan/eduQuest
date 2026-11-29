@@ -96,6 +96,8 @@ export const completeProblem = async (language, problemId, opts = {}) => {
     problemId,
     usedHints: opts.usedHints ?? false,
     solveTimeMs: opts.solveTimeMs ?? null,
+    // Code problems are re-checked on the server before XP is awarded.
+    ...(typeof opts.code === "string" ? { code: opts.code } : {}),
   });
   return response.data;
 };

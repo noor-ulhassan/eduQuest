@@ -257,6 +257,7 @@ export function useCodeExecution({
               solveTimeMs: problemStartTimeRef.current
                 ? Date.now() - problemStartTimeRef.current
                 : null,
+              code,
             });
             if (!response.alreadyCompleted) {
               handleGamificationReward(response);
@@ -268,7 +269,9 @@ export function useCodeExecution({
             setCompletedProblems((prev) => new Set([...prev, currentProblem.id]));
           } catch (error) {
             console.error("[Playground] Error saving progress:", error?.response?.data || error.message);
-            toast.error("Tests passed but failed to save progress");
+            toast.error(
+              error?.response?.data?.message || "Tests passed but failed to save progress",
+            );
           }
         } else {
           toast.error(parsedTest.message || "Tests failed");
