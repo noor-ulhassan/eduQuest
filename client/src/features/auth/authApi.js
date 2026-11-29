@@ -1,8 +1,9 @@
 // src/features/api/authApi.js
 import axios from "axios";
+import { API_URL } from "@/lib/config";
 
 const api = axios.create({
-  baseURL: "http://localhost:8080/api/v1",
+  baseURL: API_URL,
   withCredentials: true,
 });
 

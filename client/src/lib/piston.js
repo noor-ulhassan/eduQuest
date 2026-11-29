@@ -1,6 +1,6 @@
 // Code execution via server proxy → self-hosted Piston (Docker on port 2000)
 // The server handles language name translation (e.g. "javascript" → "node").
-const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8080/api/v1";
+import { API_URL as API_BASE } from "./config";
 
 // Friendly language names used throughout the app.
 // The server translates these to Piston runtime names.
