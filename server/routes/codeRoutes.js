@@ -1,50 +1,16 @@
 import express from "express";
 import rateLimit from "express-rate-limit";
 import { authenticate } from "../middleware/authMiddleware.js";
+import {
+  resolvePistonLanguage,
+  fileNameFor,
+  postToPiston,
+  describeFetchError,
+} from "../utils/pistonRunner.js";
 
-// Self-hosted Piston — runs on Docker at port 2000
-// Override with PISTON_URL env var if needed
-const PISTON_URL = process.env.PISTON_URL || "http://localhost:2000/api/v2/execute";
-
-// Language map: friendly name → Piston execute API language + version
-// The self-hosted Piston execute API uses the same friendly names as our app —
-// only exceptions are aliases (cpp→c++, csharp→c#, golang→go).
-const PISTON_LANG_MAP = {
-  javascript:  { language: "javascript", version: "18.15.0" },
-  js:          { language: "javascript", version: "18.15.0" },
-  typescript:  { language: "typescript", version: "5.0.3"   },
-  ts:          { language: "typescript", version: "5.0.3"   },
-  python:      { language: "python",     version: "3.10.0"  },
-  python3:     { language: "python",     version: "3.10.0"  },
-  py:          { language: "python",     version: "3.10.0"  },
-  java:        { language: "java",       version: "15.0.2"  },
-  "c++":       { language: "c++",        version: "10.2.0"  },
-  cpp:         { language: "c++",        version: "10.2.0"  },
-  c:           { language: "c",          version: "10.2.0"  },
-  go:          { language: "go",         version: "1.16.2"  },
-  golang:      { language: "go",         version: "1.16.2"  },
-  rust:        { language: "rust",       version: "1.68.2"  },
-  kotlin:      { language: "kotlin",     version: "1.8.20"  },
-  ruby:        { language: "ruby",       version: "3.0.1"   },
-  rb:          { language: "ruby",       version: "3.0.1"   },
-  php:         { language: "php",        version: "8.2.3"   },
-  csharp:      { language: "mono",        version: "6.12.0"  },
-  "c#":        { language: "mono",        version: "6.12.0"  },
-  cs:          { language: "mono",        version: "6.12.0"  },
-  swift:       { language: "swift",      version: "5.3.3"   },
-  dart:        { language: "dart",       version: "2.19.6"  },
-};
-
-const FILE_EXTENSIONS = {
-  node: "js",        javascript: "js",  typescript: "ts",
-  python: "py",      java: "java",      gcc: "cpp",
-  go: "go",          rust: "rs",        kotlin: "kt",
-  ruby: "rb",        php: "php",        mono: "cs",        dart: "dart",
-  swift: "swift",    dart: "dart",
-  // friendly names
-  "c++": "cpp",      cpp: "cpp",        c: "c",
-  csharp: "cs",      "c#": "cs",        cs: "cs",
-};
+// Limits that keep one request from tying up the code runner.
+const MAX_CODE_LENGTH = 50_000;
+const MAX_TEST_CASES = 25;
 
 const router = express.Router();
 
@@ -61,11 +27,16 @@ const executeLimiter = rateLimit({
 router.post("/execute", authenticate, executeLimiter, async (req, res) => {
   const { language, files } = req.body;
 
-  if (!language || !files?.length) {
+  if (!language || !Array.isArray(files) || !files.length) {
     return res.status(400).json({ run: { output: "", stderr: "Missing language or files" } });
   }
 
-  const mapped = PISTON_LANG_MAP[language?.toLowerCase()];
+  const totalLength = files.reduce((sum, f) => sum + String(f?.content ?? "").length, 0);
+  if (totalLength > MAX_CODE_LENGTH) {
+    return res.status(413).json({ run: { output: "", stderr: "Code is too long to run." } });
+  }
+
+  const mapped = resolvePistonLanguage(language);
   if (!mapped) {
     return res.status(400).json({
       run: { output: "", stderr: `Language "${language}" is not supported. Add it in Admin → Curriculum settings.` },
@@ -73,11 +44,7 @@ router.post("/execute", authenticate, executeLimiter, async (req, res) => {
   }
 
   try {
-    const pistonRes = await fetch(PISTON_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ language: mapped.language, version: mapped.version, files }),
-    });
+    const pistonRes = await postToPiston({ language: mapped.language, version: mapped.version, files });
 
     if (!pistonRes.ok) {
       const errText = await pistonRes.text().catch(() => pistonRes.status);
@@ -95,7 +62,7 @@ router.post("/execute", authenticate, executeLimiter, async (req, res) => {
     });
   } catch (err) {
     return res.status(502).json({
-      run: { output: "", stderr: `Could not reach execution service: ${err.message}` },
+      run: { output: "", stderr: `Could not reach execution service: ${describeFetchError(err)}` },
     });
   }
 });
@@ -109,36 +76,40 @@ router.post("/run-task", authenticate, executeLimiter, async (req, res) => {
   if (!language || !code || !Array.isArray(testCases) || testCases.length === 0) {
     return res.status(400).json({ testResults: [], error: "Missing required fields" });
   }
+  if (typeof code !== "string" || code.length > MAX_CODE_LENGTH) {
+    return res.status(413).json({ testResults: [], error: "Code is too long to run." });
+  }
+  if (testCases.length > MAX_TEST_CASES) {
+    return res.status(400).json({
+      testResults: [],
+      error: `Too many test cases (max ${MAX_TEST_CASES}).`,
+    });
+  }
 
   const lang   = language.toLowerCase();
-  const mapped = PISTON_LANG_MAP[lang];
+  const mapped = resolvePistonLanguage(lang);
   if (!mapped) {
     return res.status(400).json({
       testResults: [],
       error: `Language "${language}" is not supported.`,
     });
   }
-  const ext      = FILE_EXTENSIONS[mapped.language] || FILE_EXTENSIONS[lang] || lang;
-  const fileName = `main.${ext}`;
+  const fileName = fileNameFor(lang, mapped);
   const results  = [];
 
   for (const tc of testCases) {
     try {
-      const pistonRes = await fetch(PISTON_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          language: mapped.language,
-          version:  mapped.version,
-          files: [{ name: fileName, content: code }],
-          stdin: tc.input || "",
-        }),
+      const pistonRes = await postToPiston({
+        language: mapped.language,
+        version:  mapped.version,
+        files: [{ name: fileName, content: code }],
+        stdin: tc?.input || "",
       });
 
       if (!pistonRes.ok) {
         results.push({
-          input: tc.input || "",
-          expectedOutput: tc.expectedOutput || "",
+          input: tc?.input || "",
+          expectedOutput: tc?.expectedOutput || "",
           actualOutput: `Execution service error (${pistonRes.status})`,
           passed: false,
         });
@@ -148,19 +119,19 @@ router.post("/run-task", authenticate, executeLimiter, async (req, res) => {
       const data   = await pistonRes.json();
       const actual = (data.run?.stdout || "").trim();
       const stderr = (data.run?.stderr  || "").trim();
-      const expected = (tc.expectedOutput || "").trim();
+      const expected = (tc?.expectedOutput || "").trim();
 
       results.push({
-        input:          tc.input || "",
+        input:          tc?.input || "",
         expectedOutput: expected,
         actualOutput:   actual || stderr,
         passed:         actual === expected,
       });
     } catch (err) {
       results.push({
-        input:          tc.input || "",
-        expectedOutput: tc.expectedOutput || "",
-        actualOutput:   `Error: ${err.message}`,
+        input:          tc?.input || "",
+        expectedOutput: tc?.expectedOutput || "",
+        actualOutput:   `Error: ${describeFetchError(err)}`,
         passed:         false,
       });
     }
