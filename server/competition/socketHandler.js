@@ -331,8 +331,13 @@ export function initializeSocket(io) {
       const question = room.questions[questionIndex];
       if (!question) return;
 
-      const now           = Date.now();
-      const questionElapsed = (now - (player.lastQuestionTime || room.startTime)) / 1000;
+      const now            = Date.now();
+      // Blend per-question speed (75%) with absolute game pace (25%) so a player
+      // who stalls early then rushes later cannot recover full speed bonuses on
+      // each later question as if they started fresh.
+      const perQElapsed    = (now - (player.lastQuestionTime || room.startTime)) / 1000;
+      const absElapsed     = (now - room.startTime) / 1000;
+      const questionElapsed = perQElapsed * 0.75 + (absElapsed / Math.max(room.questions.length, 1)) * 0.25;
       const isPowerQuestion = room.questions.length > 1 && questionIndex === room.questions.length - 1;
 
       // Clear blitz per-question timer
