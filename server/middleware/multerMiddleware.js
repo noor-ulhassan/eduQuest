@@ -37,7 +37,9 @@ const upload = multer({
   storage: storage,
   fileFilter: fileFilter,
   limits: {
-    fileSize: parseInt(process.env.MAX_FILE_SIZE) || 73400320, // 10 MB default
+    // Bytes. Defaults to 70 MB; override with MAX_FILE_SIZE. Very long PDFs
+    // are still rejected later by the chunk limit in documentController.
+    fileSize: parseInt(process.env.MAX_FILE_SIZE, 10) || 70 * 1024 * 1024,
   },
 });
 
