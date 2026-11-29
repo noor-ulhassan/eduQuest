@@ -46,7 +46,7 @@ export default function CourseLearning({
   const navigate = useNavigate();
   const dispatch = useDispatch();
 
-  const [isGenerating, setIsGenerating] = useState(false);
+  const [isGenerating] = useState(false);
   const [chapterBlocks, setChapterBlocks] = useState(null);
   const [linkedProblems, setLinkedProblems] = useState([]);
   const [linkedByChapter, setLinkedByChapter] = useState({});
@@ -144,18 +144,8 @@ export default function CourseLearning({
     setLinkedProblems(linkedByChapter[currentChapterIndex] || []);
   }, [currentChapterIndex, linkedByChapter]);
 
-  // Hero image — use Lorem Picsum with a seed based on chapter name for consistency
-  // Pollinations AI was returning 530 errors so we switched to a reliable provider
-  const chapterSeed =
-    currentChapter?.chapterName?.replace(/\s+/g, "-") ||
-    `chapter-${currentChapterIndex}`;
-  const heroImage = `https://picsum.photos/seed/${encodeURIComponent(chapterSeed)}/1440/720`;
-
-  const [imgError, setImgError] = useState(false);
-
-  // Reset imgError and close slideshow when chapter changes
+  // Close the slideshow when the chapter changes
   useEffect(() => {
-    setImgError(false);
     setShowSlideshow(false);
   }, [currentChapterIndex]);
 

@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { useSelector } from "react-redux";
 import SkillCard from "./components/SkillCard";
 import {
   usePlaygroundProgress,
@@ -21,7 +20,6 @@ const LANGUAGE_IMAGES = {
 const IMG_FALLBACK = "/code.png";
 
 export default function Playground() {
-  const user = useSelector((state) => state.auth.user);
   const [activeCard, setActiveCard] = useState(null);
 
   useEffect(() => {

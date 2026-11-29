@@ -10,7 +10,6 @@ import EmptyState from "./components/EmptyState";
 import EditProfileModal from "./components/EditProfileModal";
 import SkillsDialog from "./components/SkillsDialog";
 import Achievements from "./components/Achievements";
-import api from "@/features/auth/authApi";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -18,25 +17,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useNavigate } from "react-router-dom";
 
 const Profile = () => {
-  const [activeTab, setActiveTab] = useState("Overview");
+  const [, setActiveTab] = useState("Overview");
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [isSkillsDialogOpen, setIsSkillsDialogOpen] = useState(false);
   const { user } = useSelector((state) => state.auth);
   const [skills, setSkills] = useState(user?.skills || []);
   const navigate = useNavigate();
 
-
-  const addSkillsToBackend = async (newSkills) => {
-    if (!user) return;
-    try {
-      const res = await api.post("/skills", {
-        skills: newSkills,
-      });
-      setSkills(res.data.skills);
-    } catch (err) {
-      console.error("Error saving skills:", err);
-    }
-  };
 
   useEffect(() => {
     if (user?.skills) {

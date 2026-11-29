@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useCallback } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { useParams } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -6,7 +6,6 @@ import {
   getCourseById,
   updateCourseChapter,
   updateCourseMetadata,
-  publishCourse,
   generateChapterContent,
 } from "@/features/workspace/courseApi";
 import EditorSidebar from "./components/editor/EditorSidebar";
@@ -40,7 +39,7 @@ function EditCourse() {
       setEditedMeta({ name: data.name, description: data.description, level: data.level, category: data.category, language: data.language });
       originalRef.current = JSON.stringify(chapters);
       setHasChanges(false);
-    } catch (err) {
+    } catch {
       toast.error("Failed to load course");
     } finally {
       setLoading(false);
@@ -80,7 +79,7 @@ function EditCourse() {
       setHasChanges(false);
       toast.success("Changes saved");
       await fetchCourse();
-    } catch (err) {
+    } catch {
       toast.error("Failed to save changes");
     } finally {
       setSaving(false);
@@ -95,20 +94,10 @@ function EditCourse() {
       await generateChapterContent(courseId, chapter, selectedChapterIndex);
       toast.success("Chapter content generated");
       await fetchCourse();
-    } catch (err) {
+    } catch {
       toast.error("Failed to generate chapter content");
     } finally {
       setGeneratingChapter(false);
-    }
-  };
-
-  const handlePublish = async () => {
-    try {
-      const updated = await publishCourse(courseId);
-      setCourse((prev) => ({ ...prev, isPublished: updated.isPublished }));
-      toast.success(updated.isPublished ? "Course published" : "Course unpublished");
-    } catch {
-      toast.error("Failed to update publish status");
     }
   };
 

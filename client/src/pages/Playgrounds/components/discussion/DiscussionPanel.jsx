@@ -7,7 +7,7 @@ import {
 } from "@/features/playground/discussionApi";
 import DiscussionCard from "./DiscussionCard";
 
-const DiscussionPanel = ({ language, problemId, problemTitle }) => {
+const DiscussionPanel = ({ language, problemId }) => {
   const [discussions, setDiscussions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [title, setTitle] = useState("");

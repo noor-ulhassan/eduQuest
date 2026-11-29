@@ -5,7 +5,6 @@ const SectionCard = ({
   title,
   children,
   className = "",
-  variant = "light",
 }) => {
   return (
     <Card

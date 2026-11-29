@@ -16,7 +16,7 @@ export function useCompetitionLobby({ paramCode, searchParams, user, dispatch, n
   const [socket, setSocket] = useState(null);
   const [room, setRoom] = useState(null);
   const [roomCode, setRoomCode] = useState(paramCode || "");
-  const [joinCode, setJoinCode] = useState("");
+  const [joinCode] = useState("");
   const [copied, setCopied] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
@@ -389,7 +389,7 @@ export function useCompetitionLobby({ paramCode, searchParams, user, dispatch, n
     el.style.cssText = "position:fixed;top:-9999px;left:-9999px";
     document.body.appendChild(el);
     el.select();
-    try { document.execCommand("copy"); } catch (_) {}
+    try { document.execCommand("copy"); } catch { /* copying is best-effort */ }
     document.body.removeChild(el);
   };
 

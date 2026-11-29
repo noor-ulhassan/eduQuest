@@ -59,7 +59,7 @@ const BlockEditorArea = forwardRef(function BlockEditorArea({ chapterIndex, cour
   const [chapter, setChapter] = useState(null);
   const [blocks, setBlocks] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [, setSaving] = useState(false);
   const [activeBlockId, setActiveBlockId] = useState(null);
   const [showAddMenu, setShowAddMenu] = useState(false);
 

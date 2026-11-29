@@ -100,9 +100,6 @@ const CompetitionStats = () => {
   const lineY = (stats.recentActivity ?? []).map((d) => d.score);
 
   const hasModes = (stats.modeDistribution?.length ?? 0) > 0;
-  const maxModeVal = hasModes
-    ? Math.max(...stats.modeDistribution.map((m) => m.value))
-    : 1;
 
   const statCards = [
     {

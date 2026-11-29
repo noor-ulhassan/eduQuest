@@ -12,7 +12,6 @@ export default function EditorPanel({
   handleRunCode,
   isRunning,
   isLivePreview,
-  currentProblem,
 }) {
   return (
     <div

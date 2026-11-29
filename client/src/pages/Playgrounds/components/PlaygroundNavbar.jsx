@@ -11,8 +11,6 @@ import { useNavigate } from "react-router-dom";
 
 export default function PlaygroundNavbar({
   isMobile,
-  isSidebarCompact,
-  setIsSidebarCompact,
   language,
   getLanguageIconUrl,
   user,

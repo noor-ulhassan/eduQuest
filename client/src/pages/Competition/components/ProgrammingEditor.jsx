@@ -38,7 +38,9 @@ const ProgrammingEditor = ({ question, language, onSubmit, isSubmitting, answerR
               .filter((_, i) => i !== jsonLineIdx)
               .join("\n")
               .trim();
-          } catch (e) {}
+          } catch {
+            // Not valid JSON: keep the raw output as-is.
+          }
         }
       }
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
 import api from "@/features/auth/authApi";
@@ -20,7 +20,6 @@ import {
   Flame,
   FileText,
 } from "lucide-react";
-import { motion } from "motion/react";
 
 import WelcomeBanner from "./WelcomeBanner";
 import CourseList from "./CourseList";
@@ -83,8 +82,6 @@ export default function CourseOverview({ course, enrollment, onResume }) {
   const [loadingLB, setLoadingLB] = useState(true);
   const [recentCourse, setRecentCourse] = useState(null);
   const [loadingRecent, setLoadingRecent] = useState(!course);
-  const [open, setOpen] = useState(false);
-  const currentPath = window.location.pathname;
 
   const xp = useCountUp(user?.xp || 0); // animated XP number
   const streak = useCountUp(user?.dayStreak || 0); // animated streak number

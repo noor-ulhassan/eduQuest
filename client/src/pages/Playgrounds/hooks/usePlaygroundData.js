@@ -6,7 +6,7 @@ import { getMonacoLanguage } from "../../../lib/piston";
 import { useCurriculum, useLanguageProgress } from "../../../features/playground/usePlayground";
 import { enrollInPlayground } from "../../../features/playground/playgroundApi";
 
-export function usePlaygroundData({ user, language, location, setCode, setOutput, setTestResult, setShowCompletion }) {
+export function usePlaygroundData({ language, location, setCode, setOutput, setTestResult, setShowCompletion }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const requestedProblemIdRef = useRef(

@@ -38,14 +38,6 @@ const SkillsDialog = ({ skills = [] }) => {
         }))
       : DEFAULT_DATA;
 
-  const barData =
-    skills.length > 0
-      ? skills.slice(0, 6).map((s) => ({
-          name: typeof s === "string" ? s : s.name,
-          value: typeof s === "object" && s.level != null ? s.level : 75,
-        }))
-      : DEFAULT_DATA.map((d) => ({ name: d.subject, value: d.A }));
-
   return (
     <section className="bg-[#111111] border border-white/10 rounded-2xl p-6 shadow-lg shadow-black/50">
       <h4 className="font-bold mb-4 text-metallic">Skill Analysis</h4>

@@ -230,7 +230,9 @@ export function useCodeExecution({
               (l, i) => i !== jsonLineIdx && !l.includes("--- TEST RESULTS ---"),
             );
             displayOutput = cleanLines.join("\n").trim();
-          } catch (e) {}
+          } catch {
+            // Not valid JSON: show the raw output instead.
+          }
         }
       }
       setOutput({
@@ -327,7 +329,7 @@ export function useCodeExecution({
         testCases: activeTask.testCases || [],
       });
       setTaskTestResults(res.testResults || []);
-    } catch (err) {
+    } catch {
       toast.error("Failed to run task tests");
     } finally {
       setIsRunningTask(false);

@@ -23,8 +23,6 @@ export default function MobileBottomNav({
   setActiveTab,
   handleRunCode,
   isRunning,
-  isLivePreview,
-  currentProblem,
   goToNextProblem,
 }) {
   const renderTab = ({ key, label, Icon }) => {

@@ -1,5 +1,4 @@
 import { clsx } from "clsx";
-import { warning } from "framer-motion";
 import { twMerge } from "tailwind-merge";
 
 export const getDifficultyBadgeClass = (difficulty) => {

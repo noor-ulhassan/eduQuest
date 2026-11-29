@@ -175,7 +175,6 @@ export const Vortex = (props) => {
 
   const resize = (
     canvas,
-    ctx,
   ) => {
     const { innerWidth, innerHeight } = window;
 

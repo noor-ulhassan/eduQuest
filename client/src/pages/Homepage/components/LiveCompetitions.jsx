@@ -36,7 +36,7 @@ const LiveCompetitions = () => {
       if (res.success) {
         setRooms(res.data.rooms);
       }
-    } catch (err) {
+    } catch {
       // Silently fail — user just doesn't see competitions
     } finally {
       setLoading(false);

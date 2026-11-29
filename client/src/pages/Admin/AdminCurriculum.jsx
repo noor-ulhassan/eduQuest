@@ -221,7 +221,7 @@ function ProblemModal({ problem: init, language, chapterId, onClose, onSaved }) 
 }
 
 // ── Chapter Row ───────────────────────────────────────────────────────────────
-function ChapterRow({ chapter, language, expanded, onToggle, onEdit, onDelete, onAddProblem, onEditProblem, onDeleteProblem, onGenerate, courses, generating }) {
+function ChapterRow({ chapter, expanded, onToggle, onEdit, onDelete, onAddProblem, onEditProblem, onDeleteProblem, onGenerate, courses, generating }) {
   return (
     <div className="bg-[#111] border border-white/10 rounded-2xl overflow-hidden">
       <div className="w-full px-5 py-4 flex items-center justify-between hover:bg-white/5 transition-colors">
@@ -327,7 +327,7 @@ const AdminCurriculum = () => {
 
   // AI generate
   const [generatingChapterId, setGeneratingChapterId] = useState(null);
-  const [generateCount, setGenerateCount] = useState(2);
+  const [generateCount] = useState(2);
 
   // Create curriculum modal
   const [createModal, setCreateModal] = useState(false);

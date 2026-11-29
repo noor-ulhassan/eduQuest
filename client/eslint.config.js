@@ -27,8 +27,17 @@ export default defineConfig([
     rules: {
       // Marks variables used only in JSX (e.g. <motion.div>, <Icon />) as used.
       'react/jsx-uses-vars': 'error',
-      'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
+      'no-unused-vars': [
+        'error',
+        { varsIgnorePattern: '^[A-Z_]', argsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' },
+      ],
     },
+  },
+  {
+    // shadcn/ui components export style helpers (buttonVariants, useSidebar...)
+    // next to components by design; Fast Refresh just does a full reload there.
+    files: ['src/components/ui/**/*.{js,jsx}'],
+    rules: { 'react-refresh/only-export-components': 'off' },
   },
   {
     // Build/tooling config files run in Node.

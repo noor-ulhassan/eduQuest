@@ -55,7 +55,7 @@ const AnalyticsDashboard = () => {
   const { global, playground, competitions } = data;
 
   const nextLevel = global.level + 1;
-  const { xpInLevel: xpCurrent, xpToNextLevel: xpNeeded, progressPercent } = getLevelProgress(global.totalXP, global.level);
+  const { xpToNextLevel: xpNeeded, progressPercent } = getLevelProgress(global.totalXP, global.level);
 
   return (
     <div className="space-y-8">

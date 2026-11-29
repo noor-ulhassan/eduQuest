@@ -42,7 +42,6 @@ const UserStats = () => {
   const avatarUrl = user?.avatarUrl || "/Avatar.png";
 
   const {
-    xpInLevel: xpInCurrentLevel,
     xpToNextLevel,
     progressPercent: progressPercentage,
   } = getLevelProgress(xp, level);
