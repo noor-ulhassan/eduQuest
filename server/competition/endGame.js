@@ -83,7 +83,9 @@ export async function endGame(io, roomCode, room) {
     return;
   }
 
-  awardXP(io, finalLeaderboard, room, finalLeaderboard.length, isDraw);
+  // Award XP before saving this match's results: awardXP counts past wins
+  // from the DB and adds this one itself, so saving first could count a win twice.
+  await awardXP(io, finalLeaderboard, room, finalLeaderboard.length, isDraw);
 
   try {
     // Remove any existing DNF records for these players (reconnect scenario)
