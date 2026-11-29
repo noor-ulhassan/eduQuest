@@ -59,13 +59,16 @@ export function registerGameSocketEvents(socket, user, dispatch, setters) {
     setUserFinished(true);
   };
 
-  const onGameOver = ({ leaderboard: lb, playerTeam: pt, teamScores: ts, isDraw: draw }) => {
+  const onGameOver = ({ leaderboard: lb, playerTeam: pt, teamScores: ts, isDraw: draw, unranked }) => {
     setGameState("finished");
     setFinalResults(lb);
     setLeaderboard(lb);
     if (pt) setPlayerTeam(pt);
     if (ts) setTeamScores(ts);
     if (draw) setIsDraw(true);
+    if (unranked === "solo") {
+      toast("Solo matches are unranked. Invite a friend to earn XP and wins.");
+    }
   };
 
   const onPlayerEliminated = ({ score, correctAnswers, totalQuestions: tq }) => {

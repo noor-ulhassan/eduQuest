@@ -222,6 +222,7 @@ export function initializeSocket(io) {
 
       room.status    = "active";
       room.startTime = Date.now();
+      room.startPlayerCount = room.players.length;
 
       if (room.gameMode === "team") {
         const half = Math.ceil(room.players.length / 2);

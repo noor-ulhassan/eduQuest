@@ -68,10 +68,17 @@ export async function endGame(io, roomCode, room) {
     }
   }
 
-  io.to(roomCode).emit("gameOver", { leaderboard: finalLeaderboard, playerTeam: room.playerTeam || null, teamScores, isDraw });
+  // A match is only ranked when it started with 2+ players. Solo games (any
+  // mode) can't award XP or count as wins, otherwise wins could be farmed.
+  // startPlayerCount is fixed at launch so a legit opponent leaving mid-game
+  // doesn't make the match unranked.
+  const startPlayerCount = room.startPlayerCount ?? finalLeaderboard.length;
+  const unranked = room.gameMode === "practice" ? "practice" : startPlayerCount < 2 ? "solo" : null;
 
-  // Practice mode — skip XP and DB, clean up quickly
-  if (room.gameMode === "practice") {
+  io.to(roomCode).emit("gameOver", { leaderboard: finalLeaderboard, playerTeam: room.playerTeam || null, teamScores, isDraw, unranked });
+
+  // Unranked (practice or solo) — skip XP and DB, clean up quickly
+  if (unranked) {
     setTimeout(() => { rooms.delete(roomCode); broadcastRoomListUpdate(io); }, 60000);
     return;
   }
