@@ -1,6 +1,6 @@
 import React, { useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { motion, useMotionValue, useSpring } from "framer-motion";
+import { motion, useMotionValue, useSpring } from "motion/react";
 
 const FLOATING_LOGOS = [
   {

@@ -16,7 +16,7 @@ export function useCompetitionLobby({ paramCode, searchParams, user, dispatch, n
   const [socket, setSocket] = useState(null);
   const [room, setRoom] = useState(null);
   const [roomCode, setRoomCode] = useState(paramCode || "");
-  const [joinCode, setJoinCode] = useState("");
+  const [joinCode] = useState("");
   const [copied, setCopied] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
@@ -225,7 +225,7 @@ export function useCompetitionLobby({ paramCode, searchParams, user, dispatch, n
       });
     };
     if (socket.connected) { attempt(); } else { socket.on("connect", attempt); return () => socket.off("connect", attempt); }
-  }, [isSpectator, paramCode, socket]); // eslint-disable-line
+  }, [isSpectator, paramCode, socket]);
 
 
 
@@ -389,7 +389,7 @@ export function useCompetitionLobby({ paramCode, searchParams, user, dispatch, n
     el.style.cssText = "position:fixed;top:-9999px;left:-9999px";
     document.body.appendChild(el);
     el.select();
-    try { document.execCommand("copy"); } catch (_) {}
+    try { document.execCommand("copy"); } catch { /* copying is best-effort */ }
     document.body.removeChild(el);
   };
 
@@ -468,7 +468,7 @@ export function useCompetitionLobby({ paramCode, searchParams, user, dispatch, n
       if (response.isCorrect) playCorrectSound();
       else playWrongSound();
     });
-  }, [socket, roomCode, questionIndex, isSubmitting, answerResult]); // eslint-disable-line
+  }, [socket, roomCode, questionIndex, isSubmitting, answerResult]);
 
   // ─── Side effects (music, timers, confetti, keyboard) ────────
   useGameSideEffects({

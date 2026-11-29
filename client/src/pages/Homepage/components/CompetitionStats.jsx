@@ -1,5 +1,4 @@
 import React, { useRef, useEffect } from "react";
-// eslint-disable-next-line no-unused-vars
 import { motion, animate } from "motion/react";
 import { PieChart, LineChart, BarChart } from "@mui/x-charts";
 import { ThemeProvider, createTheme } from "@mui/material/styles";
@@ -100,9 +99,6 @@ const CompetitionStats = () => {
   const lineY = (stats.recentActivity ?? []).map((d) => d.score);
 
   const hasModes = (stats.modeDistribution?.length ?? 0) > 0;
-  const maxModeVal = hasModes
-    ? Math.max(...stats.modeDistribution.map((m) => m.value))
-    : 1;
 
   const statCards = [
     {

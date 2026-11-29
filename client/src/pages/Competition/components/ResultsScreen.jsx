@@ -1,5 +1,5 @@
 import React from "react";
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import { Trophy, Target, Home, Eye, Zap } from "lucide-react";
 import Lottie from "lottie-react";
 import { Card } from "@/components/ui/card";

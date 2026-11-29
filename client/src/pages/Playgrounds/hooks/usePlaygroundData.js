@@ -1,12 +1,12 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import toast from "react-hot-toast";
+import { toast } from "sonner";
 import { getMonacoLanguage } from "../../../lib/piston";
 import { useCurriculum, useLanguageProgress } from "../../../features/playground/usePlayground";
 import { enrollInPlayground } from "../../../features/playground/playgroundApi";
 
-export function usePlaygroundData({ user, language, location, setCode, setOutput, setTestResult, setShowCompletion }) {
+export function usePlaygroundData({ language, location, setCode, setOutput, setTestResult, setShowCompletion }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const requestedProblemIdRef = useRef(
@@ -101,6 +101,7 @@ export function usePlaygroundData({ user, language, location, setCode, setOutput
     );
     setOutput(null);
     setTestResult(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- reset the editor only when a different problem is opened
   }, [currentProblem?.id]);
 
   const selectProblem = useCallback((prob, chapterId) => {
@@ -135,7 +136,7 @@ export function usePlaygroundData({ user, language, location, setCode, setOutput
       const t = setTimeout(() => setShowCompletion(true), 900);
       return () => clearTimeout(t);
     }
-  }, [data, totalProblems, completedCount]);
+  }, [data, totalProblems, completedCount, setShowCompletion]);
 
   // Execution mode: read from curriculum doc, fall back based on language slug
   const executionMode =

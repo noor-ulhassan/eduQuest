@@ -15,31 +15,48 @@ Style: Think of a principal engineer conducting a technical interview.`,
 
 function buildClassicQuizPrompt({ difficulty, topic, description, totalQuestions, category }) {
   const isGeneral = category === "general";
+  const descLine = description ? `Additional context: ${description}` : "";
+
+  // Topic constraint block — placed first so the model sees it before anything else.
+  const topicConstraint = topic ? `
+══════════════════════════════════════════
+TOPIC CONSTRAINT — READ BEFORE ANYTHING ELSE
+══════════════════════════════════════════
+You are generating questions EXCLUSIVELY about: "${topic}"
+Every single question, every answer choice, every explanation MUST be directly and specifically about "${topic}".
+Do NOT drift to adjacent subjects, general trivia, or loosely related fields.
+${isGeneral ? `Do NOT use computer science, programming, software engineering, code, APIs, or developer examples unless "${topic}" is itself a computing subject.` : `Stay within the "${topic}" programming/technical domain.`}
+If a question does not clearly belong to "${topic}", discard it and generate a different one.
+══════════════════════════════════════════
+` : (isGeneral ? `
+══════════════════════════════════════════
+TOPIC CONSTRAINT
+══════════════════════════════════════════
+Generate questions about general knowledge: history, science, geography, literature, arts, sports, current events, everyday facts.
+Do NOT default to computer science or programming unless explicitly requested.
+══════════════════════════════════════════
+` : `
+══════════════════════════════════════════
+TOPIC CONSTRAINT
+══════════════════════════════════════════
+Generate questions about general technology, computer science, and programming concepts.
+══════════════════════════════════════════
+`);
+
   const topicLine = topic
     ? `Topic: ${topic}`
     : isGeneral
       ? "Topic: general knowledge (history, science, geography, literature, arts, sports, current events, everyday facts)"
       : "Topic: general technology, computer science, and programming concepts";
-  const descLine = description ? `Additional context: ${description}` : "";
 
-  const topicLock = isGeneral ? `
-TOPIC LOCK — ABSOLUTELY CRITICAL:
-- Every question MUST be exclusively about "${topic || "general knowledge"}".
-- Do NOT use computer science, programming, software engineering, databases, algorithms, or developer scenarios UNLESS the topic itself is one of those.
-- Do NOT shoehorn tech examples ("a developer doing X", "an API that...", "a function...") into a non-tech topic.
-- Do NOT use code, function names, or technical jargon as answer choices for a non-technical topic.
-- If the topic is "Ancient Rome", every question is about Ancient Rome — not about "tech in Rome", not about "a programmer studying Rome".
-- Stay strictly within the domain implied by the topic.
-` : "";
-
-  return `
+  return `${topicConstraint}
 You are a quiz question generator for a competitive knowledge game.
 
 ${DIFFICULTY_TONES[difficulty] || DIFFICULTY_TONES.medium}
 
 ${topicLine}
 ${descLine}
-${topicLock}
+
 Generate ${totalQuestions} engaging multiple-choice questions${topic ? ` about "${topic}"` : ""}.
 
 Each question must have:
@@ -48,6 +65,8 @@ Each question must have:
 - correctAnswer: must match one option EXACTLY
 - explanation: brief explanation why the answer is correct
 - difficulty: "${difficulty}"
+
+FINAL CHECK before outputting: confirm every question is specifically and exclusively about "${topic || (isGeneral ? "general knowledge" : "technology/programming")}". Replace any that drift.
 
 Return ONLY valid JSON. No markdown. No backticks.
 Schema:
@@ -67,43 +86,54 @@ Schema:
 
 function buildScenarioChallengePrompt({ difficulty, topic, description, totalQuestions, category }) {
   const isGeneral = category === "general";
+  const descLine = description ? `Additional context: ${description}` : "";
+
+  const topicConstraint = topic ? `
+══════════════════════════════════════════
+TOPIC CONSTRAINT — READ BEFORE ANYTHING ELSE
+══════════════════════════════════════════
+You are generating scenario-based questions EXCLUSIVELY about: "${topic}"
+Every scenario, every question, every answer choice MUST be directly and specifically about "${topic}".
+${isGeneral ? `Characters in your scenarios must be people who exist within the "${topic}" domain (e.g., if topic is "Ancient Rome" use senators, soldiers, merchants — NOT "a developer named Sarah").
+Do NOT use computer science, programming, APIs, databases, or tech jargon unless "${topic}" is itself a computing subject.` : `Scenarios must be grounded in the "${topic}" technical domain.`}
+If a scenario drifts away from "${topic}", discard and write a new one.
+══════════════════════════════════════════
+` : (isGeneral ? `
+══════════════════════════════════════════
+TOPIC CONSTRAINT
+══════════════════════════════════════════
+Generate scenarios about everyday life, history, science, professions, or society.
+Do NOT default to software engineering or programming scenarios.
+══════════════════════════════════════════
+` : "");
+
   const topicLine = topic
     ? `Domain: ${topic}`
     : isGeneral
       ? "Domain: general knowledge (everyday life, history, science, professions, society)"
       : "Domain: software engineering and web development";
-  const descLine = description ? `Additional context: ${description}` : "";
 
   const exampleLine = isGeneral
-    ? `Example scenario style (mirror the structure, NOT the subject):
+    ? `Example scenario style — mirror the structure, NOT the subject (your subject is "${topic || "general knowledge"}"):
 "Marco, a vineyard owner in Tuscany, notices his grapes are ripening two weeks earlier than they did a decade ago. He's debating whether to plant a heat-tolerant variety or invest in shade nets. His agronomist visits next week to advise."`
     : `Example scenario style:
 "Sarah, a backend developer at a fintech startup, notices their MongoDB queries are taking 3+ seconds during peak hours. The collection has 2 million user transaction documents with frequent reads on 'userId' and 'timestamp' fields. Her team lead asks her to optimize the database layer before the next sprint review."`;
 
-  const topicLock = isGeneral ? `
-TOPIC LOCK — ABSOLUTELY CRITICAL:
-- Every scenario AND every question MUST be set within the domain "${topic || "general knowledge"}".
-- Do NOT use computer science, programming, software engineering, databases, algorithms, or developer scenarios UNLESS the topic itself is one of those.
-- Characters in scenarios should fit the topic (e.g., for "Ancient Rome" — senators, soldiers, merchants — NOT "a developer named Sarah").
-- Do NOT use technical jargon, code, or developer settings unless the topic is technical.
-- The scenario is a vehicle for testing knowledge of "${topic || "the topic"}", not a setting where unrelated tech happens.
-` : "";
-
-  return `
+  return `${topicConstraint}
 You are an immersive scenario-based quiz designer. Each question must present a REALISTIC MINI-STORY before asking a question.
 
 ${DIFFICULTY_TONES[difficulty] || DIFFICULTY_TONES.medium}
 
 ${topicLine}
 ${descLine}
-${topicLock}
+
 Generate ${totalQuestions} scenario-based multiple-choice questions${topic ? ` about "${topic}"` : ""}.
 
 RULES:
 - Each question MUST start with a vivid, real-world scenario (2-4 sentences) that sets up the problem
-- Use specific character names${isGeneral ? " (names and roles appropriate to the topic)" : ", company contexts, and project situations"}
+- Use specific character names${isGeneral ? ` (names and roles appropriate to "${topic || "the topic"}")` : ", company contexts, and project situations"}
 - The question should require APPLYING knowledge to the scenario, not just recalling facts
-- Scenarios should be varied${isGeneral ? " in setting and stakes within the topic" : ": startup decisions, debugging situations, architecture choices, team discussions, deadline pressure, etc."}
+- Scenarios should be varied${isGeneral ? ` in setting and stakes within "${topic || "the topic"}"` : ": startup decisions, debugging situations, architecture choices, team discussions, deadline pressure, etc."}
 
 ${exampleLine}
 
@@ -114,6 +144,8 @@ Each question must have:
 - correctAnswer: must match one option EXACTLY
 - explanation: why this answer is correct in the scenario's context
 - difficulty: "${difficulty}"
+
+FINAL CHECK before outputting: every scenario must be set within "${topic || (isGeneral ? "general knowledge" : "software engineering")}". Replace any that drift.
 
 Return ONLY valid JSON. No markdown. No backticks.
 Schema:
@@ -133,10 +165,19 @@ Schema:
 }
 
 function buildDebugDetectivePrompt({ difficulty, language, topic, description, totalQuestions }) {
+  const topicConstraint = topic ? `
+══════════════════════════════════════════
+TOPIC CONSTRAINT — READ BEFORE ANYTHING ELSE
+══════════════════════════════════════════
+Every buggy code snippet MUST involve "${topic}" specifically.
+The bug, the function name, the variable names, and the narrative context must all relate to "${topic}".
+Do NOT generate generic utility functions or unrelated algorithms — every challenge must clearly be about "${topic}".
+══════════════════════════════════════════
+` : "";
   const topicLine = topic ? `Focus area: ${topic}` : "";
   const descLine = description ? `Additional context: ${description}` : "";
 
-  return `
+  return `${topicConstraint}
 You are a "Debug Detective" challenge designer. Each question presents BUGGY CODE that the competitor must fix.
 
 ${DIFFICULTY_TONES[difficulty] || DIFFICULTY_TONES.medium}
@@ -182,10 +223,19 @@ Schema:
 }
 
 function buildProductionOutagePrompt({ difficulty, language, topic, description, totalQuestions }) {
+  const topicConstraint = topic ? `
+══════════════════════════════════════════
+TOPIC CONSTRAINT — READ BEFORE ANYTHING ELSE
+══════════════════════════════════════════
+Every outage scenario MUST be specifically about a "${topic}" system.
+The broken code, the error narrative, the incident context, and the fix options must all be grounded in "${topic}".
+Do NOT generate generic web-app outages — tailor each incident directly to "${topic}".
+══════════════════════════════════════════
+` : "";
   const topicLine = topic ? `System type: ${topic}` : "System type: MERN stack web application";
   const descLine = description ? `Additional context: ${description}` : "";
 
-  return `
+  return `${topicConstraint}
 You are a "Production Outage" crisis simulator. Create HIGH-PRESSURE scenarios where a live system is broken and the competitor must identify the root cause.
 
 ${DIFFICULTY_TONES[difficulty] || DIFFICULTY_TONES.medium}
@@ -255,7 +305,19 @@ function buildInteractivePrompt({ difficulty, language, topic, description, tota
   const orderedList = typeDistribution.map((t, i) => `  ${i + 1}. ${t}`).join("\n");
   const seed = Math.floor(Math.random() * 100000);
 
-  return `
+  const topicConstraint = topic ? `
+══════════════════════════════════════════
+TOPIC CONSTRAINT — READ BEFORE ANYTHING ELSE
+══════════════════════════════════════════
+Every question MUST be exclusively about: "${topic}"
+This applies to ALL interaction types — drag_order items, drag_match pairs, slider values, and predict_output code must ALL be grounded in "${topic}".
+${isGeneral ? `Do NOT use computer science, programming, or developer examples unless "${topic}" is itself a computing subject.
+Example: if topic is "Solar System", drag_order items should be planets by distance, drag_match should pair planets to their moons, etc.` : `All code examples, variable names, and scenarios must relate to "${topic}".`}
+Replace any question whose content does not clearly belong to "${topic}".
+══════════════════════════════════════════
+` : "";
+
+  return `${topicConstraint}
 You are an interactive quiz question generator for a competitive education game.
 Seed: ${seed} (use this to ensure unique output every time)
 
@@ -263,7 +325,7 @@ ${DIFFICULTY_TONES[difficulty] || DIFFICULTY_TONES.medium}
 
 ${topicLine}
 ${descLine}
-${isGeneral ? "Category: General Knowledge (NO coding/programming questions — focus on concepts, facts, and real-world knowledge)" : `Language: ${language}`}
+${isGeneral ? `Category: General Knowledge about "${topicForInstruction}" (NO coding/programming questions unless the topic is a computing subject)` : `Language: ${language}`}
 
 Generate EXACTLY ${totalQuestions} COMPLETELY ORIGINAL questions about "${topicForInstruction}" with these INTERACTIVE TYPES:
 ${typeBreakdown}
@@ -304,9 +366,10 @@ Rules: Include 3-5 accepted format variations. Keep outputs SHORT (single line).
 
 FINAL REMINDERS:
 - Return ONLY valid JSON. No markdown. No backticks.
-- ALL questions must be ORIGINAL and about "${topicForInstruction}" — do NOT use generic/placeholder content.
-- Each question tests a DIFFERENT concept within the topic.
+- ALL questions must be ORIGINAL and specifically about "${topicForInstruction}" — do NOT use generic/placeholder content.
+- Each question tests a DIFFERENT concept within "${topicForInstruction}".
 - Follow the exact type order specified above.
+- FINAL CHECK: before outputting, verify every question's content (items, pairs, labels, code) is clearly and directly about "${topicForInstruction}". Replace any that drift.
 
 Return JSON:
 {
@@ -600,10 +663,19 @@ Return JSON:
 }
 
 function buildClassicProgrammingPrompt({ difficulty, language, topic, description, totalQuestions }) {
-  const progTopicLine = topic ? `\nFocus the challenges on: ${topic}` : "";
+  const topicConstraint = topic ? `
+══════════════════════════════════════════
+TOPIC CONSTRAINT — READ BEFORE ANYTHING ELSE
+══════════════════════════════════════════
+Every coding challenge MUST be directly and specifically about "${topic}".
+The problem statement, function names, variable names, and test cases must clearly reflect "${topic}".
+Do NOT generate generic sorting, string, or math problems — every challenge must require knowledge of "${topic}".
+══════════════════════════════════════════
+` : "";
+  const progTopicLine = topic ? `\nTopic: ${topic} — all challenges must be specifically about this.` : "";
   const progDescLine = description ? `\nAdditional context: ${description}` : "";
 
-  return `
+  return `${topicConstraint}
 You are a competitive programming question generator.
 
 ${DIFFICULTY_TONES[difficulty] || DIFFICULTY_TONES.medium}

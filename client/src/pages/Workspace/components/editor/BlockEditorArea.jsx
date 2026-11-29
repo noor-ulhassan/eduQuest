@@ -13,7 +13,7 @@ import {
 } from "@dnd-kit/sortable";
 import { nanoid } from "nanoid";
 import { Loader2, Plus } from "lucide-react";
-import toast from "react-hot-toast";
+import { toast } from "sonner";
 import {
   getChaptersByCourse,
   updateChapter,
@@ -59,7 +59,7 @@ const BlockEditorArea = forwardRef(function BlockEditorArea({ chapterIndex, cour
   const [chapter, setChapter] = useState(null);
   const [blocks, setBlocks] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [, setSaving] = useState(false);
   const [activeBlockId, setActiveBlockId] = useState(null);
   const [showAddMenu, setShowAddMenu] = useState(false);
 

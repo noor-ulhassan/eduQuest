@@ -1,5 +1,5 @@
 import React from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence } from "motion/react";
 import { Mic, MicOff, PhoneOff, Phone, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import VoiceSpeakerIndicator from "./VoiceSpeakerIndicator";

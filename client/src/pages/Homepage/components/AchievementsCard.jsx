@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useSelector } from "react-redux";
 import { Lock, X, ChevronRight, Trophy } from "lucide-react";
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import { ACHIEVEMENTS } from "@/data/achievements";
 
 const getMetricValue = (user, metric) => {

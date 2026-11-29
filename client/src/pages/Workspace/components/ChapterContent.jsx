@@ -122,7 +122,9 @@ function ChapterContent({
       if (response?.data?.user) {
         const prevUser = user;
         dispatch(updateUserStats(response.data.user));
-        emit({ type: "xp", amount: response.data.xpAwarded });
+        if (response.data.xpAwarded > 0) {
+          emit({ type: "xp", amount: response.data.xpAwarded });
+        }
         if (response.data.user.level > (prevUser?.level ?? 0)) {
           emit({ type: "levelUp", level: response.data.user.level });
         }

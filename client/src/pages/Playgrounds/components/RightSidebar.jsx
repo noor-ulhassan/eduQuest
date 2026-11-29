@@ -1,6 +1,6 @@
 import React from "react";
 import { CheckCircle, Play, BookOpen, Trophy, Zap } from "lucide-react";
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 
 export default function RightSidebar({

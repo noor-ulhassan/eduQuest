@@ -16,7 +16,7 @@ const DIFFICULTY_CONFIG = {
   hard:   { color: "#ef4444", label: "Hard"   },
 };
 
-const Row = ({ label, value, valueColor, accent }) => (
+const Row = ({ label, value, valueColor }) => (
   <div
     className="flex items-center justify-between py-2.5"
     style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}

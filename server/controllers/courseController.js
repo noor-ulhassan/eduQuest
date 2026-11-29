@@ -5,7 +5,7 @@ import { Chapter } from "../models/Chapter.js";
 import Enrollment from "../models/EnrollmentModel.js";
 import { User } from "../models/user.model.js";
 import { callAiModel, callAiModelChat } from "../config/aiProvider.js";
-import { processEvent, XP_EVENTS } from "../services/GamificationService.js";
+import { processEvent, computeXP, XP_EVENTS } from "../services/GamificationService.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
@@ -88,11 +88,25 @@ export const geminiCourseGenerator = asyncHandler(async (req, res) => {
   );
 });
 
+// Drafts are only visible to admins, the course author, and students who
+// enrolled before it was unpublished (so their progress isn't lost).
+async function canViewCourse(course, user) {
+  if (course.isPublished) return true;
+  if (user?.role === "admin" || course.userEmail === user?.email) return true;
+  return Boolean(
+    await Enrollment.exists({ courseId: course.courseId, userEmail: user?.email }),
+  );
+}
+
 export const getCourseById = asyncHandler(async (req, res) => {
   const { courseId } = req.params;
 
   const course = await Course.findOne({ courseId: courseId });
   if (!course) throw new ApiError(404, "Course not found");
+
+  if (!(await canViewCourse(course, req.user))) {
+    throw new ApiError(404, "Course not found");
+  }
 
   return res.status(200).json(new ApiResponse(200, { course }));
 });
@@ -283,6 +297,11 @@ export const enrollToCourse = asyncHandler(async (req, res) => {
       );
   }
 
+  const course = await Course.findOne({ courseId });
+  if (!course || !(await canViewCourse(course, req.user))) {
+    throw new ApiError(404, "Course not found");
+  }
+
   const newEnrollment = await Enrollment.create({
     courseId,
     userEmail,
@@ -315,83 +334,90 @@ export const getEnrollmentStatus = asyncHandler(async (req, res) => {
 export const markChapterCompleted = asyncHandler(async (req, res) => {
   const { enrollmentId, chapterName } = req.body;
 
-  if (!enrollmentId || !chapterName) {
+  if (!enrollmentId || typeof chapterName !== "string" || !chapterName.trim()) {
     throw new ApiError(400, "enrollmentId and chapterName are required");
   }
 
-  // Snapshot previous state so we can detect first-time course completion
-  const prevEnrollment = await Enrollment.findOne({
+  const enrollment = await Enrollment.findOne({
     _id: enrollmentId,
     userEmail: req.user.email,
   });
-  if (!prevEnrollment) throw new ApiError(404, "Enrollment not found");
-  const chapterIsNew = !prevEnrollment.completedChapters.includes(chapterName);
+  if (!enrollment) throw new ApiError(404, "Enrollment not found");
 
-  const updatedEnrollment = await Enrollment.findByIdAndUpdate(
-    enrollmentId,
+  const course = await Course.findOne({ courseId: enrollment.courseId });
+  if (!course) throw new ApiError(404, "Course not found");
+
+  // Only real chapters of this course can be completed. Names come from the
+  // course outline; block-based Chapter docs (title) are accepted too.
+  const outlineNames = (course.courseOutput?.chapters || [])
+    .map((c) => c?.chapterName)
+    .filter(Boolean);
+  const validNames = new Set(outlineNames);
+  if (!validNames.has(chapterName)) {
+    const chapterDocs = await Chapter.find({ courseId: course.courseId })
+      .select("title")
+      .lean();
+    chapterDocs.forEach((c) => c.title && validNames.add(c.title));
+  }
+  if (!validNames.has(chapterName)) {
+    throw new ApiError(400, "Chapter does not belong to this course");
+  }
+
+  // Atomic: only the request that actually adds the chapter earns XP, so
+  // re-marking a completed chapter (or double-clicking) awards nothing.
+  const updatedEnrollment = await Enrollment.findOneAndUpdate(
+    { _id: enrollment._id, completedChapters: { $ne: chapterName } },
     { $addToSet: { completedChapters: chapterName } },
     { new: true },
   );
+  const chapterIsNew = Boolean(updatedEnrollment);
+  const current = updatedEnrollment || enrollment;
 
-  const course = await Course.findOne({ courseId: updatedEnrollment.courseId });
-  if (course) {
-    const totalChapters =
-      course.noOfChapters || course.courseOutput?.chapters?.length || 1;
-    const completedCount = updatedEnrollment.completedChapters.length;
-    const isCourseNewlyComplete =
-      chapterIsNew && completedCount >= totalChapters;
-    const achievements = course.courseOutput?.achievements || [];
-    const newUnlocks = [];
+  const totalChapters =
+    course.noOfChapters || course.courseOutput?.chapters?.length || 1;
+  const completedCount = current.completedChapters.filter((n) =>
+    validNames.has(n),
+  ).length;
+  const isCourseNewlyComplete = chapterIsNew && completedCount >= totalChapters;
 
-    if (completedCount >= 1 && achievements[0]) {
-      newUnlocks.push(achievements[0].title);
-    }
-    if (completedCount >= Math.ceil(totalChapters / 2) && achievements[1]) {
-      newUnlocks.push(achievements[1].title);
-    }
-    if (completedCount >= totalChapters) {
-      achievements.slice(2).forEach((ach) => newUnlocks.push(ach.title));
-    }
-
-    if (newUnlocks.length > 0) {
-      await Enrollment.findByIdAndUpdate(enrollmentId, {
-        $addToSet: { unlockedAchievements: { $each: newUnlocks } },
-      });
-    }
-
-    const finalEnrollment = await Enrollment.findById(enrollmentId);
-    const user = await User.findById(req.user._id);
-    const updatedUser = await processEvent(user, XP_EVENTS.WORKSPACE_CHAPTER, {
-      courseCompleted: isCourseNewlyComplete,
+  const achievements = course.courseOutput?.achievements || [];
+  const newUnlocks = [];
+  if (completedCount >= 1 && achievements[0]) {
+    newUnlocks.push(achievements[0].title);
+  }
+  if (completedCount >= Math.ceil(totalChapters / 2) && achievements[1]) {
+    newUnlocks.push(achievements[1].title);
+  }
+  if (completedCount >= totalChapters) {
+    achievements.slice(2).forEach((ach) => newUnlocks.push(ach.title));
+  }
+  if (newUnlocks.length > 0) {
+    await Enrollment.findByIdAndUpdate(enrollment._id, {
+      $addToSet: { unlockedAchievements: { $each: newUnlocks } },
     });
-    computeAndSave(req.user).catch(() => {});
-    return res.status(200).json(
-      new ApiResponse(200, {
-        enrollment: finalEnrollment,
-        xpAwarded: isCourseNewlyComplete ? 300 : 150,
-        courseCompleted: isCourseNewlyComplete,
-        user: {
-          xp: updatedUser.xp,
-          level: updatedUser.level,
-          league: updatedUser.league,
-          badges: updatedUser.badges,
-        },
-      }),
-    );
   }
 
-  const user = await User.findById(req.user._id);
-  const updatedUser = await processEvent(user, XP_EVENTS.WORKSPACE_CHAPTER, {});
-  computeAndSave(req.user).catch(() => {});
+  const finalEnrollment = await Enrollment.findById(enrollment._id);
+  let user = await User.findById(req.user._id);
+  let xpAwarded = 0;
+  if (chapterIsNew) {
+    const payload = { courseCompleted: isCourseNewlyComplete };
+    user = await processEvent(user, XP_EVENTS.WORKSPACE_CHAPTER, payload);
+    xpAwarded = computeXP(XP_EVENTS.WORKSPACE_CHAPTER, payload);
+    computeAndSave(req.user).catch(() => {});
+  }
+
   return res.status(200).json(
     new ApiResponse(200, {
-      enrollment: updatedEnrollment,
-      xpAwarded: 150,
+      enrollment: finalEnrollment,
+      xpAwarded,
+      alreadyCompleted: !chapterIsNew,
+      courseCompleted: isCourseNewlyComplete,
       user: {
-        xp: updatedUser.xp,
-        level: updatedUser.level,
-        league: updatedUser.league,
-        badges: updatedUser.badges,
+        xp: user.xp,
+        level: user.level,
+        league: user.league,
+        badges: user.badges,
       },
     }),
   );

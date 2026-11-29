@@ -1,6 +1,6 @@
 import React from "react";
 import { Terminal } from "lucide-react";
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import FormattedTaskText from "./FormattedTaskText";
 
 export default function TaskCard({ currentProblem, isMobile }) {

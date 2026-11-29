@@ -28,9 +28,12 @@ export function initializeSocket(io) {
       const user    = await User.findById(decoded.id).select("name email avatarUrl xp level");
       if (!user) return next(new Error("User not found"));
 
-      const results       = await CompetitionResult.find({ userId: user._id, status: "completed" });
-      const wins          = results.filter(r => r.rank === 1).length;
-      const winPercentage = results.length > 0 ? Math.round((wins / results.length) * 100) : 0;
+      // Count in the DB instead of loading every past result on each connect.
+      const [played, wins] = await Promise.all([
+        CompetitionResult.countDocuments({ userId: user._id, status: "completed" }),
+        CompetitionResult.countDocuments({ userId: user._id, status: "completed", rank: 1 }),
+      ]);
+      const winPercentage = played > 0 ? Math.round((wins / played) * 100) : 0;
 
       socket.user = { id: user._id.toString(), name: user.name, email: user.email, avatarUrl: user.avatarUrl, xp: user.xp, level: user.level || 1, winPercentage };
       next();
@@ -222,6 +225,7 @@ export function initializeSocket(io) {
 
       room.status    = "active";
       room.startTime = Date.now();
+      room.startPlayerCount = room.players.length;
 
       if (room.gameMode === "team") {
         const half = Math.ceil(room.players.length / 2);
@@ -327,8 +331,13 @@ export function initializeSocket(io) {
       const question = room.questions[questionIndex];
       if (!question) return;
 
-      const now           = Date.now();
-      const questionElapsed = (now - (player.lastQuestionTime || room.startTime)) / 1000;
+      const now            = Date.now();
+      // Blend per-question speed (75%) with absolute game pace (25%) so a player
+      // who stalls early then rushes later cannot recover full speed bonuses on
+      // each later question as if they started fresh.
+      const perQElapsed    = (now - (player.lastQuestionTime || room.startTime)) / 1000;
+      const absElapsed     = (now - room.startTime) / 1000;
+      const questionElapsed = perQElapsed * 0.75 + (absElapsed / Math.max(room.questions.length, 1)) * 0.25;
       const isPowerQuestion = room.questions.length > 1 && questionIndex === room.questions.length - 1;
 
       // Clear blitz per-question timer

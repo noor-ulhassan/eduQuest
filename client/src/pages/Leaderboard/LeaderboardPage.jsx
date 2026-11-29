@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useSelector } from "react-redux";
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import {
   getGlobalLeaderboard,
   getPlaygroundLeaderboard,
@@ -189,6 +189,7 @@ const Leaderboard = () => {
 
   useEffect(() => {
     fetchTab("global");
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- load the default tab once on mount
   }, []);
 
   const handleTabChange = (tabId) => {

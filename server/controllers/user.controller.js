@@ -77,13 +77,49 @@ export const uploadBanner = asyncHandler(async (req, res) => {
     .json(new ApiResponse(200, { user, bannerUrl: user.bannerUrl }));
 });
 
+const USERNAME_PATTERN = /^[a-zA-Z0-9._-]{3,30}$/;
+const isHttpUrl = (value) => {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === "https:" || protocol === "http:";
+  } catch {
+    return false;
+  }
+};
+
 export const updateProfile = asyncHandler(async (req, res) => {
   const { name, username, avatarUrl, bannerUrl } = req.body;
   const updates = {};
-  if (name !== undefined) updates.name = name;
-  if (username !== undefined) updates.username = username;
-  if (avatarUrl !== undefined) updates.avatarUrl = avatarUrl;
-  if (bannerUrl !== undefined) updates.bannerUrl = bannerUrl;
+
+  if (name !== undefined) {
+    const trimmed = typeof name === "string" ? name.trim() : "";
+    if (!trimmed || trimmed.length > 60) {
+      throw new ApiError(400, "Name must be 1-60 characters");
+    }
+    updates.name = trimmed;
+  }
+
+  if (username !== undefined) {
+    const trimmed = typeof username === "string" ? username.trim() : "";
+    // Only validate when it actually changes, so older usernames keep working.
+    if (trimmed !== req.user.username) {
+      if (!USERNAME_PATTERN.test(trimmed)) {
+        throw new ApiError(
+          400,
+          "Username must be 3-30 characters: letters, numbers, dot, dash or underscore",
+        );
+      }
+      updates.username = trimmed;
+    }
+  }
+
+  for (const [key, value] of Object.entries({ avatarUrl, bannerUrl })) {
+    if (value === undefined) continue;
+    if (typeof value !== "string" || !isHttpUrl(value)) {
+      throw new ApiError(400, `${key} must be a valid http(s) URL`);
+    }
+    updates[key] = value;
+  }
 
   const user = await User.findByIdAndUpdate(req.user._id, updates, {
     new: true,

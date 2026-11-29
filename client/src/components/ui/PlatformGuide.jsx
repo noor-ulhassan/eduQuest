@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence } from "motion/react";
 import {
   X,
   Lightbulb,
@@ -75,6 +75,7 @@ const PlatformGuide = () => {
   }, [isMuted, isVisible, startMuteCooldown]);
 
   useEffect(() => {
+    const activeTimers = timers.current;
     audioRef.current = new Audio("/pop.mp3");
     // Trigger every 2-4 minutes if not muted
     const nextInterval =
@@ -82,8 +83,8 @@ const PlatformGuide = () => {
     timers.current.automation = setInterval(triggerTip, nextInterval);
 
     return () => {
-      clearInterval(timers.current.automation);
-      Object.values(timers.current).forEach(clearTimeout);
+      clearInterval(activeTimers.automation);
+      Object.values(activeTimers).forEach(clearTimeout);
     };
   }, [triggerTip]);
 

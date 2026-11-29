@@ -1,6 +1,6 @@
 import React from "react";
 import { CheckCircle, X } from "lucide-react";
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import {
   Terminal as MagicTerminal,
   TypingAnimation,

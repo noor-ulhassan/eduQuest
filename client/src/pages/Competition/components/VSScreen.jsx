@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-// eslint-disable-next-line no-unused-vars
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence } from "motion/react";
 import {
   playVSScreenSound,
   playCountdownTickSound,

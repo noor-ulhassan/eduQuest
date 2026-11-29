@@ -46,7 +46,7 @@ export default function CourseLearning({
   const navigate = useNavigate();
   const dispatch = useDispatch();
 
-  const [isGenerating, setIsGenerating] = useState(false);
+  const [isGenerating] = useState(false);
   const [chapterBlocks, setChapterBlocks] = useState(null);
   const [linkedProblems, setLinkedProblems] = useState([]);
   const [linkedByChapter, setLinkedByChapter] = useState({});
@@ -137,6 +137,7 @@ export default function CourseLearning({
       })
       .catch(() => { setLinkedByChapter({}); setLinkedProblems([]); });
     return () => { cancelled = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch per course; chapter changes are handled by the effect below
   }, [course?.courseId, course?.linkedPlayground]);
 
   // Swap current chapter's problems when navigating
@@ -144,18 +145,8 @@ export default function CourseLearning({
     setLinkedProblems(linkedByChapter[currentChapterIndex] || []);
   }, [currentChapterIndex, linkedByChapter]);
 
-  // Hero image — use Lorem Picsum with a seed based on chapter name for consistency
-  // Pollinations AI was returning 530 errors so we switched to a reliable provider
-  const chapterSeed =
-    currentChapter?.chapterName?.replace(/\s+/g, "-") ||
-    `chapter-${currentChapterIndex}`;
-  const heroImage = `https://picsum.photos/seed/${encodeURIComponent(chapterSeed)}/1440/720`;
-
-  const [imgError, setImgError] = useState(false);
-
-  // Reset imgError and close slideshow when chapter changes
+  // Close the slideshow when the chapter changes
   useEffect(() => {
-    setImgError(false);
     setShowSlideshow(false);
   }, [currentChapterIndex]);
 
@@ -171,7 +162,9 @@ export default function CourseLearning({
       if (response?.data?.user) {
         const prevUser = user;
         dispatch(updateUserStats(response.data.user));
-        emit({ type: "xp", amount: response.data.xpAwarded });
+        if (response.data.xpAwarded > 0) {
+          emit({ type: "xp", amount: response.data.xpAwarded });
+        }
         if (response.data.user.level > (prevUser?.level ?? 0)) {
           emit({ type: "levelUp", level: response.data.user.level });
         }

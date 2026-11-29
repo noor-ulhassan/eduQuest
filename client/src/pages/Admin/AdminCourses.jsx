@@ -44,7 +44,7 @@ const AdminCourses = () => {
       setLoading(true);
       const data = await getAdminCourses();
       setCourses(data || []);
-    } catch (err) {
+    } catch {
       toast.error("Failed to load courses");
     } finally {
       setLoading(false);
@@ -83,7 +83,7 @@ const AdminCourses = () => {
         prev.map((c) => (c.courseId === courseId ? { ...c, isPublished: updated.isPublished } : c))
       );
       toast.success(updated.isPublished ? "Course published" : "Course unpublished");
-    } catch (err) {
+    } catch {
       toast.error("Failed to update publish status");
     } finally {
       setTogglingId(null);
@@ -97,7 +97,7 @@ const AdminCourses = () => {
       await deleteCourse(courseId);
       setCourses((prev) => prev.filter((c) => c.courseId !== courseId));
       toast.success("Course deleted");
-    } catch (err) {
+    } catch {
       toast.error("Failed to delete course");
     } finally {
       setDeletingId(null);

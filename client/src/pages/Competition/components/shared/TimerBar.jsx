@@ -1,5 +1,5 @@
 import React from "react";
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 
 const TimerBar = ({ timeRemaining, gameDuration }) => {
   const danger = timeRemaining <= 30;

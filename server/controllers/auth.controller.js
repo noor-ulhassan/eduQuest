@@ -6,6 +6,7 @@ import { checkStreak } from "../utils/streak.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
+import { isValidAdminPasscode } from "../utils/adminPasscode.js";
 
 const cookieOptions = {
   httpOnly: true,
@@ -106,12 +107,10 @@ export const register = asyncHandler(async (req, res) => {
   let role = "user";
 
   if (req.body.adminPasscode) {
-    const serverSecret = process.env.ADMIN_SECRET_KEY || "eduquest_admin_777";
-    if (req.body.adminPasscode === serverSecret) {
-      role = "admin";
-    } else {
+    if (!isValidAdminPasscode(req.body.adminPasscode)) {
       throw new ApiError(401, "Invalid Admin Passcode");
     }
+    role = "admin";
   }
 
   const baseUsername = email
@@ -175,13 +174,11 @@ export const login = asyncHandler(async (req, res) => {
   }
 
   if (req.body.adminPasscode) {
-    const serverSecret = process.env.ADMIN_SECRET_KEY || "eduquest_admin_777";
-    if (req.body.adminPasscode === serverSecret) {
-      user.role = "admin";
-      await user.save();
-    } else {
+    if (!isValidAdminPasscode(req.body.adminPasscode)) {
       throw new ApiError(401, "Invalid Admin Passcode");
     }
+    user.role = "admin";
+    await user.save();
   }
 
   if (user.dayStreak > 0) {

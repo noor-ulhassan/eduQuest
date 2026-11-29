@@ -1,7 +1,7 @@
 import React from "react";
 import { Editor, loader } from "@monaco-editor/react";
 import { FileCode2, RotateCcw, Play, Loader2, ChevronRight, Keyboard } from "lucide-react";
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 
 // Define the custom Monaco theme once, at module scope.
 loader.init().then((monaco) => {
@@ -37,9 +37,6 @@ export default function CodeEditor({
   isMobile,
   isRunning,
   testResult,
-  currentProblem,
-  setOutput,
-  setTestResult,
   resetCode,
   handleRunCode,
   goToNextProblem,

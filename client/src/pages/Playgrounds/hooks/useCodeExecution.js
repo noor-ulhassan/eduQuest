@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useDispatch } from "react-redux";
-import toast from "react-hot-toast";
+import { toast } from "sonner";
 import confetti from "canvas-confetti";
 import { executeCode } from "../../../lib/piston";
 import { updateUserStats } from "../../../features/auth/authSlice";
@@ -18,7 +18,6 @@ export function useCodeExecution({
   currentProblem,
   isLivePreview,
   isReact,
-  executionMode,
   data,
   iframeRef,
   activeTask,
@@ -98,7 +97,7 @@ export function useCodeExecution({
       window.__runTest__=function(s){try{var r=new Function("doc",s)(document);window.parent.postMessage({type:"TEST_RESULT",success:r.success,message:r.message},__origin__);}catch(e){window.parent.postMessage({type:"TEST_RESULT",success:false,message:"Test error: "+e.message},__origin__);}};
       window.addEventListener("message",function(e){if(e.data&&e.data.type==="RUN_TEST")window.__runTest__(e.data.fn);});
       window.parent.postMessage({type:"IFRAME_READY"},__origin__);
-    <\/script>`;
+    </script>`;
     if (language === "css") {
       iframe.srcdoc = `<!DOCTYPE html><html><head><style>${code}</style></head><body>${currentProblem?.baseHtml || ""}${testBridge}</body></html>`;
     } else {
@@ -196,7 +195,7 @@ export function useCodeExecution({
             window.__runTest__=function(s){try{var r=new Function("doc",s)(document);window.parent.postMessage({type:"TEST_RESULT",success:r.success,message:r.message},"*");}catch(e){window.parent.postMessage({type:"TEST_RESULT",success:false,message:"Test error: "+e.message},"*");}};
             window.addEventListener("message",function(e){if(e.data&&e.data.type==="RUN_TEST")window.__runTest__(e.data.fn);});
             window.parent.postMessage({type:"IFRAME_READY"},"*");
-          <\/script>`;
+          </script>`;
           if (language === "css")
             iframe.srcdoc = `<!DOCTYPE html><html><head><style>${code}</style></head><body>${currentProblem?.baseHtml || ""}${testBridge}</body></html>`;
           else
@@ -230,7 +229,9 @@ export function useCodeExecution({
               (l, i) => i !== jsonLineIdx && !l.includes("--- TEST RESULTS ---"),
             );
             displayOutput = cleanLines.join("\n").trim();
-          } catch (e) {}
+          } catch {
+            // Not valid JSON: show the raw output instead.
+          }
         }
       }
       setOutput({
@@ -257,6 +258,7 @@ export function useCodeExecution({
               solveTimeMs: problemStartTimeRef.current
                 ? Date.now() - problemStartTimeRef.current
                 : null,
+              code,
             });
             if (!response.alreadyCompleted) {
               handleGamificationReward(response);
@@ -268,7 +270,9 @@ export function useCodeExecution({
             setCompletedProblems((prev) => new Set([...prev, currentProblem.id]));
           } catch (error) {
             console.error("[Playground] Error saving progress:", error?.response?.data || error.message);
-            toast.error("Tests passed but failed to save progress");
+            toast.error(
+              error?.response?.data?.message || "Tests passed but failed to save progress",
+            );
           }
         } else {
           toast.error(parsedTest.message || "Tests failed");
@@ -284,7 +288,7 @@ export function useCodeExecution({
     }
   }, [
     code, currentProblem, isRunning, language, isLivePreview, isReact,
-    executionMode, data, iframeRef,
+    data, iframeRef,
     setCompletedProblems, fireBonusToasts, handleGamificationReward,
   ]);
 
@@ -324,12 +328,12 @@ export function useCodeExecution({
         testCases: activeTask.testCases || [],
       });
       setTaskTestResults(res.testResults || []);
-    } catch (err) {
+    } catch {
       toast.error("Failed to run task tests");
     } finally {
       setIsRunningTask(false);
     }
-  }, [activeTask, code, language, isRunningTask, executionMode, data]);
+  }, [activeTask, code, language, isRunningTask, data]);
 
   // Keyboard shortcut Ctrl/Cmd+Enter to run code
   useEffect(() => {

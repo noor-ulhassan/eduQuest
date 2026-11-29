@@ -15,8 +15,8 @@ import {
   generateProblems,
 } from "../../features/playground/playgroundApi";
 import { getAdminCourses } from "../../features/workspace/courseApi";
-import { motion, AnimatePresence } from "framer-motion";
-import toast from "react-hot-toast";
+import { motion, AnimatePresence } from "motion/react";
+import { toast } from "sonner";
 import {
   Code, Edit3, Plus, Trash2, Save, X, Settings,
   ChevronDown, ChevronRight, Layers, Sparkles,
@@ -221,7 +221,7 @@ function ProblemModal({ problem: init, language, chapterId, onClose, onSaved }) 
 }
 
 // ── Chapter Row ───────────────────────────────────────────────────────────────
-function ChapterRow({ chapter, language, expanded, onToggle, onEdit, onDelete, onAddProblem, onEditProblem, onDeleteProblem, onGenerate, courses, generating }) {
+function ChapterRow({ chapter, expanded, onToggle, onEdit, onDelete, onAddProblem, onEditProblem, onDeleteProblem, onGenerate, courses, generating }) {
   return (
     <div className="bg-[#111] border border-white/10 rounded-2xl overflow-hidden">
       <div className="w-full px-5 py-4 flex items-center justify-between hover:bg-white/5 transition-colors">
@@ -327,7 +327,7 @@ const AdminCurriculum = () => {
 
   // AI generate
   const [generatingChapterId, setGeneratingChapterId] = useState(null);
-  const [generateCount, setGenerateCount] = useState(2);
+  const [generateCount] = useState(2);
 
   // Create curriculum modal
   const [createModal, setCreateModal] = useState(false);
@@ -361,7 +361,10 @@ const AdminCurriculum = () => {
     finally { setIsLoading(false); }
   };
 
-  useEffect(() => { if (selectedLanguage) fetchCurriculum(selectedLanguage); }, [selectedLanguage]);
+  useEffect(() => {
+    if (selectedLanguage) fetchCurriculum(selectedLanguage);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch only when the selected language changes
+  }, [selectedLanguage]);
 
   // ── Curriculum create ──
   const handleCreateCurriculum = async () => {

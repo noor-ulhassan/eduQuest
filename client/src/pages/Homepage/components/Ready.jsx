@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from "react";
 
+const words = ["level up?", "learn?", "build?", "code?"];
+
 const LowerImage = () => {
   const [displayText, setDisplayText] = useState("");
   const [wordIndex, setWordIndex] = useState(0);
   const [isDeleting, setIsDeleting] = useState(false);
   const [typeSpeed, setTypeSpeed] = useState(150);
-
-  const words = ["level up?", "learn?", "build?", "code?"];
 
   useEffect(() => {
     const handleTyping = () => {
@@ -30,7 +30,7 @@ const LowerImage = () => {
 
     const timer = setTimeout(handleTyping, typeSpeed);
     return () => clearTimeout(timer);
-  }, [displayText, isDeleting, wordIndex]);
+  }, [displayText, isDeleting, wordIndex, typeSpeed]);
 
   return (
     <section className="relative z-0 w-full min-h-[600px] flex flex-col items-center justify-center overflow-hidden">

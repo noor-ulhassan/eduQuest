@@ -6,13 +6,11 @@ import {
   Menu,
   Terminal,
 } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence } from "motion/react";
 import { useNavigate } from "react-router-dom";
 
 export default function PlaygroundNavbar({
   isMobile,
-  isSidebarCompact,
-  setIsSidebarCompact,
   language,
   getLanguageIconUrl,
   user,

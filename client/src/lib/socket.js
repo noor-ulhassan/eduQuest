@@ -1,8 +1,5 @@
 import { io } from "socket.io-client";
-
-const SOCKET_URL =
-  import.meta.env.VITE_API_URL?.replace("/api/v1", "") ||
-  "http://localhost:8080";
+import { SERVER_URL as SOCKET_URL } from "./config";
 
 let socket = null;
 let socketToken = null;
