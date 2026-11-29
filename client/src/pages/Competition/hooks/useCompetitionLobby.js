@@ -225,7 +225,7 @@ export function useCompetitionLobby({ paramCode, searchParams, user, dispatch, n
       });
     };
     if (socket.connected) { attempt(); } else { socket.on("connect", attempt); return () => socket.off("connect", attempt); }
-  }, [isSpectator, paramCode, socket]); // eslint-disable-line
+  }, [isSpectator, paramCode, socket]);
 
 
 
@@ -468,7 +468,7 @@ export function useCompetitionLobby({ paramCode, searchParams, user, dispatch, n
       if (response.isCorrect) playCorrectSound();
       else playWrongSound();
     });
-  }, [socket, roomCode, questionIndex, isSubmitting, answerResult]); // eslint-disable-line
+  }, [socket, roomCode, questionIndex, isSubmitting, answerResult]);
 
   // ─── Side effects (music, timers, confetti, keyboard) ────────
   useGameSideEffects({

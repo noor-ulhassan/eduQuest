@@ -1,5 +1,4 @@
 import React from "react";
-// eslint-disable-next-line no-unused-vars
 import { motion } from "framer-motion";
 import { Check, X, Zap, Lightbulb, Trophy } from "lucide-react";
 

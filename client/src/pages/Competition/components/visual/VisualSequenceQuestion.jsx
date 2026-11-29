@@ -1,5 +1,4 @@
 import React, { useState, useCallback, useRef } from "react";
-// eslint-disable-next-line no-unused-vars
 import { motion, AnimatePresence } from "framer-motion";
 import {
   DndContext,
