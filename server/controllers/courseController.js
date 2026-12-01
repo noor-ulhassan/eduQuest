@@ -90,7 +90,7 @@ export const geminiCourseGenerator = asyncHandler(async (req, res) => {
 
 // Drafts are only visible to admins, the course author, and students who
 // enrolled before it was unpublished (so their progress isn't lost).
-async function canViewCourse(course, user) {
+export async function canViewCourse(course, user) {
   if (course.isPublished) return true;
   if (user?.role === "admin" || course.userEmail === user?.email) return true;
   return Boolean(
@@ -111,11 +111,48 @@ export const getCourseById = asyncHandler(async (req, res) => {
   return res.status(200).json(new ApiResponse(200, { course }));
 });
 
+const BLOCK_TYPES = ["text", "code", "youtube", "mermaid", "playground-task", "pro-tip", "concept-card"];
+const BLOCK_STRING_FIELDS = [
+  "content", "language", "code", "url", "videoTitle",
+  "instruction", "starterCode", "title", "subtitle",
+];
+
+// Keep only schema-valid blocks; coerce string fields; drop anything else.
+function sanitizeAiBlock(block) {
+  if (!block || typeof block !== "object" || Array.isArray(block)) return null;
+  if (!BLOCK_TYPES.includes(block.type)) return null;
+  const clean = { type: block.type };
+  for (const key of BLOCK_STRING_FIELDS) {
+    const v = block[key];
+    if (v === undefined || v === null) continue;
+    clean[key] = typeof v === "string" ? v : typeof v === "object" ? JSON.stringify(v) : String(v);
+  }
+  if (Array.isArray(block.testCases)) {
+    clean.testCases = block.testCases
+      .filter((t) => t && typeof t === "object")
+      .map((t) => ({ input: String(t.input ?? ""), expectedOutput: String(t.expectedOutput ?? "") }));
+  }
+  return clean;
+}
+
+function parseChapterIndex(raw, length) {
+  const n = typeof raw === "string" && raw.trim() === "" ? NaN : Number(raw);
+  if (raw === undefined || raw === null || !Number.isInteger(n) || n < 0 || n >= length) {
+    throw new ApiError(400, "Invalid chapter index");
+  }
+  return n;
+}
+
 export const generateChapterContent = asyncHandler(async (req, res) => {
-  const { courseId, chapter, index } = req.body;
+  const { courseId, chapter } = req.body;
 
   const existingCourse = await Course.findOne({ courseId });
   if (!existingCourse) throw new ApiError(404, "Course not found");
+
+  const index = parseChapterIndex(
+    req.body.index,
+    existingCourse.courseOutput?.chapters?.length || 0,
+  );
 
   // Cache: return existing Chapter doc if blocks already generated
   const existingChapter = await Chapter.findOne({
@@ -184,7 +221,7 @@ Rules (follow strictly):
 
   // Replace AI placeholder IDs with nanoid and fill YouTube URLs
   const blocks = await Promise.all(
-    aiResponse.blocks.map(async (block) => {
+    aiResponse.blocks.map(sanitizeAiBlock).filter(Boolean).map(async (block) => {
       const id = nanoid(8);
       if (block.type === "youtube" && block.videoTitle && !block.url) {
         const url = await fetchYouTubeUrl(block.videoTitle);
@@ -208,10 +245,7 @@ Rules (follow strictly):
       $addToSet: { chapters: savedChapter._id },
       $set: {
         status: "draft",
-        [`courseOutput.chapters.${index}`]: {
-          chapterName: aiResponse.title,
-          blocks,
-        },
+        [`courseOutput.chapters.${index}.blocks`]: blocks,
       },
     },
   );
@@ -253,6 +287,10 @@ export const deleteCourse = asyncHandler(async (req, res) => {
   const { courseId } = req.params;
   const course = await Course.findOneAndDelete({ courseId });
   if (!course) throw new ApiError(404, "Course not found");
+  await Promise.all([
+    Chapter.deleteMany({ courseId }),
+    Enrollment.deleteMany({ courseId }),
+  ]);
   return res.status(200).json(new ApiResponse(200, null, "Course deleted"));
 });
 
@@ -264,9 +302,13 @@ export const updateCourseChapter = asyncHandler(async (req, res) => {
     throw new ApiError(400, "index and chapterData are required");
   }
 
-  await Course.findOneAndUpdate(
+  const course = await Course.findOne({ courseId });
+  if (!course) throw new ApiError(404, "Course not found");
+  const idx = parseChapterIndex(index, course.courseOutput?.chapters?.length || 0);
+
+  await Course.updateOne(
     { courseId },
-    { $set: { [`courseOutput.chapters.${index}`]: chapterData } },
+    { $set: { [`courseOutput.chapters.${idx}`]: chapterData } },
   );
 
   return res.status(200).json(new ApiResponse(200, null, "Chapter updated"));
@@ -462,7 +504,9 @@ export const generateFlashcards = asyncHandler(async (req, res) => {
   }
 
   const course = await Course.findOne({ courseId });
-  if (!course) throw new ApiError(404, "Course not found");
+  if (!course || !(await canViewCourse(course, req.user))) {
+    throw new ApiError(404, "Course not found");
+  }
 
   const chapter = course.courseOutput?.chapters?.[chapterIndex];
   if (!chapter) throw new ApiError(404, "Chapter not found");
@@ -484,7 +528,7 @@ Chapter: ${JSON.stringify(chapter)}`;
 
   return res
     .status(200)
-    .json(new ApiResponse(200, { flashcards: parsed.flashcards || [] }));
+    .json(new ApiResponse(200, { flashcards: Array.isArray(parsed?.flashcards) ? parsed.flashcards : [] }));
 });
 
 export const courseMentorChat = asyncHandler(async (req, res) => {
@@ -495,7 +539,9 @@ export const courseMentorChat = asyncHandler(async (req, res) => {
   }
 
   const course = await Course.findOne({ courseId });
-  if (!course) throw new ApiError(404, "Course not found");
+  if (!course || !(await canViewCourse(course, req.user))) {
+    throw new ApiError(404, "Course not found");
+  }
 
   const chapter = course.courseOutput?.chapters?.[chapterIndex];
   if (!chapter) throw new ApiError(404, "Chapter not found");

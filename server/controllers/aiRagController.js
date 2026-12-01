@@ -259,7 +259,21 @@ Document Context:
 ${context}`,
   );
 
-  if (!Array.isArray(questions) || questions.length === 0) {
+  // Groq's json_object mode wraps the array, e.g. { "questions": [...] }
+  const rawQuestions = Array.isArray(questions) ? questions : questions?.questions;
+  questions = (Array.isArray(rawQuestions) ? rawQuestions : []).filter(
+    (q) =>
+      q &&
+      typeof q.question === "string" &&
+      Array.isArray(q.options) &&
+      q.options.length === 4 &&
+      q.options.every((o) => typeof o === "string") &&
+      Number.isInteger(q.correctIndex) &&
+      q.correctIndex >= 0 &&
+      q.correctIndex < 4,
+  );
+
+  if (questions.length === 0) {
     throw new ApiError(500, "Invalid quiz format returned");
   }
 

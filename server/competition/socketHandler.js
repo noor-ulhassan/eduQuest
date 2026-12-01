@@ -12,6 +12,41 @@ import { gradeAnswer }              from "./scoring.js";
 import { endGame }                  from "./endGame.js";
 import { processSurvivalRound, setBlitzQuestionTimer } from "./gameModes.js";
 
+// Each question generation is an AI call. Cap it per host so nobody can burn
+// the shared AI quota by starting/cancelling matches in a loop.
+const GENERATION_WINDOW_MS = 10 * 60 * 1000;
+const MAX_GENERATIONS_PER_WINDOW = 10;
+const generationLog = new Map(); // userId → recent generation timestamps
+
+function allowGeneration(userId) {
+  const now = Date.now();
+  const recent = (generationLog.get(userId) || []).filter((t) => now - t < GENERATION_WINDOW_MS);
+  if (recent.length >= MAX_GENERATIONS_PER_WINDOW) {
+    generationLog.set(userId, recent);
+    return false;
+  }
+  recent.push(now);
+  generationLog.set(userId, recent);
+  return true;
+}
+
+// A dropped connection (Wi-Fi blip, page refresh) gets this long to come back
+// before it counts as leaving the room. Timers live in this Map, never on the
+// player object, because player objects are sent over the socket.
+const RECONNECT_GRACE_MS = 30_000;
+const leaveTimers = new Map(); // `${roomCode}:${userId}` → timeout
+const leaveKey = (roomCode, userId) => `${roomCode}:${userId}`;
+
+function cancelPendingLeave(roomCode, player) {
+  const key = leaveKey(roomCode, player.id);
+  clearTimeout(leaveTimers.get(key));
+  leaveTimers.delete(key);
+  player.disconnected = false;
+}
+
+// Public player fields only (no socketId / timing internals).
+const publicPlayers = (room) => safeRoomPayload(room).players;
+
 export function initializeSocket(io) {
   // ─── AUTH MIDDLEWARE ──────────────────────────────────────
   io.use(async (socket, next) => {
@@ -68,14 +103,31 @@ export function initializeSocket(io) {
       const player = room.players.find(p => p.id === socket.user.id);
       if (!player) return callback?.({ success: false, message: "Not in this room" });
 
+      cancelPendingLeave(roomCode, player);
       player.socketId = socket.id;
       socket.join(roomCode);
+      userRoomMap.set(socket.user.id, roomCode);
 
       const state = {
         success: true, gameState: room.status,
+        totalQuestions: room.questions?.length || 0,
+        playerTeam: room.playerTeam || null,
+        userFinished: Boolean(player.finished),
+        eliminated: Boolean(player.eliminated),
         leaderboard: room.players.map(p => ({ id: p.id, name: p.name, avatarUrl: p.avatarUrl, score: p.score, currentQuestion: p.currentQuestion, correctAnswers: p.correctAnswers || 0, finished: p.finished, eliminated: p.eliminated || false, level: p.level || 1, winPercentage: p.winPercentage || 0 })).sort((a, b) => b.score - a.score),
         settings: { category: room.category, challengeMode: room.challengeMode, gameMode: room.gameMode || "classic", difficulty: room.difficulty, language: room.language, topic: room.topic, description: room.description, totalQuestions: room.totalQuestions, timerDuration: room.timerDuration },
       };
+
+      if (player.finished) {
+        state.finishData = {
+          score: player.score,
+          rank: room.players.filter(p => p.score > player.score).length + 1,
+          timeTaken: player.finishTime && room.startTime ? Math.floor((player.finishTime - room.startTime) / 1000) : 0,
+          correctAnswers: player.correctAnswers || 0,
+          totalQuestions: room.questions?.length || 0,
+          eliminated: Boolean(player.eliminated),
+        };
+      }
 
       if (room.status === "active" && !player.finished) {
         const q = room.questions[player.currentQuestion || 0];
@@ -119,6 +171,7 @@ export function initializeSocket(io) {
 
       const existing = room.players.find(p => p.id === socket.user.id);
       if (existing) {
+        cancelPendingLeave(roomCode, existing);
         existing.socketId = socket.id;
         socket.join(roomCode);
         userRoomMap.set(socket.user.id, roomCode);
@@ -133,7 +186,7 @@ export function initializeSocket(io) {
       room.players.push(makePlayer(socket.user, socket.id));
       socket.join(roomCode);
       userRoomMap.set(socket.user.id, roomCode);
-      io.to(roomCode).emit("playerJoined", { players: room.players, newPlayer: socket.user.name });
+      io.to(roomCode).emit("playerJoined", { players: publicPlayers(room), newPlayer: socket.user.name });
       console.log(`[Socket] ${socket.user.name} joined room ${roomCode} (${room.players.length} players)`);
       callback?.({ success: true, room: safeRoomPayload(room) });
       broadcastRoomListUpdate(io);
@@ -143,6 +196,7 @@ export function initializeSocket(io) {
     socket.on("updateSettings", ({ roomCode, settings }) => {
       const room = rooms.get(roomCode);
       if (!room || room.hostId !== socket.user.id || !settings || typeof settings !== "object") return;
+      if (room.status === "active") return; // no rule changes mid-game
 
       const validCategories  = ["programming", "general"];
       const validModes       = ["classic", "scenario", "debug", "outage", "visual_interactive"];
@@ -162,6 +216,7 @@ export function initializeSocket(io) {
       // If question-affecting settings changed after generation, invalidate
       const questionKeys = ["category", "challengeMode", "difficulty", "language", "topic", "description", "totalQuestions"];
       if ((room.status === "ready" || room.status === "generating") && Object.keys(settings).some(k => questionKeys.includes(k))) {
+        room._genId    = (room._genId || 0) + 1; // discard any generation in flight
         room.status    = "waiting";
         room.questions = [];
         io.to(roomCode).emit("gameStatus", { status: "cancelled" });
@@ -175,6 +230,7 @@ export function initializeSocket(io) {
       const room = rooms.get(roomCode);
       if (!room)                            return callback?.({ success: false, message: "Room not found. It may have expired — please create a new room." });
       if (room.hostId !== socket.user.id)   return callback?.({ success: false, message: "Only the host can start the game" });
+      if (room.status === "active")         return callback?.({ success: false, message: "Game already in progress" });
       if (!room.category)                   return callback?.({ success: false, message: "Select a category first" });
       if (room.players.length < 1)          return callback?.({ success: false, message: "Need at least 1 player" });
 
@@ -188,6 +244,13 @@ export function initializeSocket(io) {
         return callback?.({ success: true });
       }
       if (room.status === "generating") return callback?.({ success: false, message: "Questions are already being generated" });
+      if (!allowGeneration(socket.user.id)) return callback?.({ success: false, message: "You've started a lot of matches recently. Please wait a few minutes." });
+
+      // Token for this generation: if settings change or the host cancels while
+      // the AI call is running, the result is stale and must be dropped.
+      const genId = (room._genId || 0) + 1;
+      room._genId = genId;
+      const isStale = () => rooms.get(roomCode) !== room || room._genId !== genId;
 
       try {
         room.status = "generating";
@@ -195,6 +258,7 @@ export function initializeSocket(io) {
 
         const questions = await generateCompetitionQuestions({ category: room.category, challengeMode: room.challengeMode || "classic", difficulty: room.difficulty, language: room.language, topic: room.topic, description: room.description, totalQuestions: room.totalQuestions });
 
+        if (isStale()) return callback?.({ success: false, message: "Match settings changed. Please start again." });
         room.questions = questions;
         room.status    = "ready";
         io.to(roomCode).emit("gameStatus", { status: "ready", totalQuestions: questions.length });
@@ -202,7 +266,8 @@ export function initializeSocket(io) {
         callback?.({ success: true });
       } catch (err) {
         console.error("[Socket] Error generating questions:", err);
-        if (rooms.has(roomCode)) rooms.get(roomCode).status = "waiting";
+        if (isStale()) return callback?.({ success: false, message: "Match settings changed. Please start again." });
+        room.status = "waiting";
         const isQuota = err.message === "QUOTA_EXCEEDED";
         const message = isQuota ? "AI quota exceeded. Please try again later." : "Failed to generate questions. Please try again.";
         callback?.({ success: false, message });
@@ -258,6 +323,8 @@ export function initializeSocket(io) {
     socket.on("cancelGame", ({ roomCode }, callback) => {
       const room = rooms.get(roomCode);
       if (!room || room.hostId !== socket.user.id) return callback?.({ success: false, message: !room ? "Room not found" : "Only the host can cancel" });
+      if (room.status === "active" || room.status === "finished") return callback?.({ success: false, message: "The game has already started" });
+      room._genId = (room._genId || 0) + 1; // discard any generation in flight
       room.status = "waiting"; room.questions = [];
       io.to(roomCode).emit("gameStatus", { status: "cancelled" });
       console.log(`[Socket] Game cancelled in room ${roomCode}`);
@@ -411,11 +478,12 @@ export function initializeSocket(io) {
       const room = rooms.get(roomCode);
       if (!room)                             return callback?.({ success: false, message: "Room not found" });
       if (room.status === "finished")        return callback?.({ success: false, message: "Game has ended" });
+      if (room.status === "active")          return callback?.({ success: false, message: "Game in progress. You can spectate instead." });
       if (room.players.length >= 20)         return callback?.({ success: false, message: "Room is full" });
       if (room.players.find(p => p.id === socket.user.id))        return callback?.({ success: false, message: "You are already in this room" });
       if (room.pendingRequests.find(r => r.id === socket.user.id)) return callback?.({ success: false, message: "Request already sent" });
 
-      room.pendingRequests.push({ id: socket.user.id, socketId: socket.id, name: socket.user.name, avatarUrl: socket.user.avatarUrl });
+      room.pendingRequests.push({ id: socket.user.id, socketId: socket.id, name: socket.user.name, avatarUrl: socket.user.avatarUrl, level: socket.user.level, winPercentage: socket.user.winPercentage });
 
       const hostPlayer = room.players.find(p => p.id === room.hostId);
       if (hostPlayer) {
@@ -437,16 +505,22 @@ export function initializeSocket(io) {
       const requester = room.pendingRequests[reqIndex];
       room.pendingRequests.splice(reqIndex, 1);
 
+      if (room.status === "active" || room.status === "finished") {
+        io.to(requester.socketId).emit("joinDenied", { roomCode, message: "The game has already started." });
+        return;
+      }
+
       const maxSlots = room.gameMode === "duel" ? 2 : 20;
       if (room.players.length >= maxSlots) {
         io.to(requester.socketId).emit("joinDenied", { roomCode, message: room.gameMode === "duel" ? "Duel rooms are limited to 2 players." : "Room is full." });
         return;
       }
 
-      room.players.push(makePlayer({ id: requester.id, name: requester.name, avatarUrl: requester.avatarUrl, level: 1, winPercentage: 0 }, requester.socketId));
+      room.players.push(makePlayer({ id: requester.id, name: requester.name, avatarUrl: requester.avatarUrl, level: requester.level, winPercentage: requester.winPercentage }, requester.socketId));
+      userRoomMap.set(requester.id, roomCode);
 
       io.to(requester.socketId).emit("joinApproved", { roomCode, room: { roomCode: room.roomCode, hostId: room.hostId, status: room.status, category: room.category, challengeMode: room.challengeMode, difficulty: room.difficulty, language: room.language, topic: room.topic, description: room.description, totalQuestions: room.totalQuestions, timerDuration: room.timerDuration, players: room.players.map(p => ({ id: p.id, name: p.name, avatarUrl: p.avatarUrl, score: p.score })) } });
-      io.to(roomCode).emit("playerJoined", { players: room.players, newPlayer: requester.name });
+      io.to(roomCode).emit("playerJoined", { players: publicPlayers(room), newPlayer: requester.name });
 
       const requesterSocket = io.sockets.sockets.get(requester.socketId);
       if (requesterSocket) requesterSocket.join(roomCode);
@@ -471,7 +545,10 @@ export function initializeSocket(io) {
       const room = rooms.get(roomCode);
       if (!room) return callback?.({ success: false, message: "Room not found" });
 
-      if (!room.spectators.find(s => s.id === socket.user.id)) room.spectators.push({ id: socket.user.id, socketId: socket.id, name: socket.user.name });
+      const existingSpectator = room.spectators.find(s => s.id === socket.user.id);
+      if (existingSpectator) existingSpectator.socketId = socket.id;
+      else room.spectators.push({ id: socket.user.id, socketId: socket.id, name: socket.user.name });
+      socket.data.spectating = roomCode; // so disconnect can remove them
       socket.join(roomCode);
 
       const elapsed   = room.startTime ? Math.floor((Date.now() - room.startTime) / 1000) : 0;
@@ -485,8 +562,29 @@ export function initializeSocket(io) {
     socket.on("leaveRoom",  ({ roomCode }) => handleLeave(io, socket, roomCode));
     socket.on("disconnect", () => {
       console.log(`[Socket] ${socket.user.name} disconnected`);
+
+      // Spectators aren't in userRoomMap; drop the one tied to this socket.
+      const spectating = rooms.get(socket.data.spectating);
+      if (spectating) spectating.spectators = spectating.spectators.filter(s => s.socketId !== socket.id);
+
       const code = userRoomMap.get(socket.user.id);
-      if (code) handleLeave(io, socket, code);
+      const room = code && rooms.get(code);
+      const player = room?.players.find(p => p.id === socket.user.id);
+      if (!player) return;
+      // A newer connection already took over (page refresh, network switch).
+      if (player.socketId !== socket.id) return;
+      if (room.status === "finished") return handleLeave(io, socket, code);
+
+      // Hold their place for a moment; syncState/joinRoom cancels this.
+      player.disconnected = true;
+      const key = leaveKey(code, player.id);
+      clearTimeout(leaveTimers.get(key));
+      leaveTimers.set(key, setTimeout(() => {
+        leaveTimers.delete(key);
+        if (rooms.get(code) === room && player.disconnected && room.players.includes(player)) {
+          handleLeave(io, socket, code);
+        }
+      }, RECONNECT_GRACE_MS));
     });
   });
 }
@@ -501,6 +599,7 @@ async function handleLeave(io, socket, roomCode) {
 
   if (playerIndex !== -1) {
     const player = room.players[playerIndex];
+    cancelPendingLeave(roomCode, player);
 
     if (room.status === "active") {
       try {
@@ -510,24 +609,24 @@ async function handleLeave(io, socket, roomCode) {
     }
 
     room.players.splice(playerIndex, 1);
-    userRoomMap.delete(socket.user.id);
-    io.to(roomCode).emit("playerLeft", { playerId: player.id, leftPlayer: player.name, players: room.players });
+    if (userRoomMap.get(socket.user.id) === roomCode) userRoomMap.delete(socket.user.id);
+    room.rematchVotes?.delete(player.id);
+    io.to(roomCode).emit("playerLeft", { playerId: player.id, leftPlayer: player.name, players: publicPlayers(room) });
+
+    // Hand over host first, so "Play again" still works if this ends the game.
+    if (player.id === room.hostId && room.players.length > 0) {
+      room.hostId       = room.players[0].id;
+      room.hostSocketId = room.players[0].socketId;
+      io.to(roomCode).emit("newHost",    { hostId: room.hostId, hostName: room.players[0].name });
+      io.to(roomCode).emit("gameStatus", { message: `Host left. ${room.players[0].name} is now the host.` });
+    }
 
     if (room.status === "active") {
       if (room.players.length === 0 || room.players.every(p => p.finished || p.eliminated)) { endGame(io, roomCode, room); return; }
-    }
-
-    if (player.id === room.hostId) {
-      if (room.players.length > 0) {
-        room.hostId       = room.players[0].id;
-        room.hostSocketId = room.players[0].socketId;
-        io.to(roomCode).emit("newHost",    { hostId: room.hostId, hostName: room.players[0].name });
-        io.to(roomCode).emit("gameStatus", { message: `Host left. ${room.players[0].name} is now the host.` });
-      } else {
-        rooms.delete(roomCode);
-        console.log(`[Socket] Room ${roomCode} deleted (host left, empty)`);
-        broadcastRoomListUpdate(io);
-      }
+    } else if (room.players.length === 0) {
+      rooms.delete(roomCode);
+      console.log(`[Socket] Room ${roomCode} deleted (empty)`);
+      broadcastRoomListUpdate(io);
     }
   } else if (spectatorIndex !== -1) {
     room.spectators.splice(spectatorIndex, 1);

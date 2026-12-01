@@ -7,6 +7,7 @@ import { uploadOnCloudinary, deleteFromCloudinary } from "../utils/cloudinary.js
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
+import QuizAttempt from "../models/QuizAttempt.js";
 
 // Detects non-content chunks: title page, table of contents, alphabetical
 // index, bibliography, acknowledgement name-lists. These are keyword-dense
@@ -37,6 +38,8 @@ const PACE_MS = 60000; // wait out the per-minute window between batches
 
 export const uploadDocument = asyncHandler(async (req, res) => {
   let document = null;
+  let uploadedPublicId = null;
+  let uploadedUrl = null;
 
   try {
     if (!req.file) throw new ApiError(400, "Please upload a PDF file");
@@ -47,7 +50,13 @@ export const uploadDocument = asyncHandler(async (req, res) => {
 
     console.log("Step 1: Loading PDF with LangChain...");
     const loader = new PDFLoader(filePath);
-    const docs = await loader.load();
+    let docs;
+    try {
+      docs = await loader.load();
+    } catch (loadErr) {
+      console.error("PDF parse failed:", loadErr.message);
+      throw new ApiError(400, "Could not read this PDF. Please upload a valid PDF file.");
+    }
 
     console.log("Step 2: Splitting text into chunks...");
     const splitter = new RecursiveCharacterTextSplitter({
@@ -102,6 +111,8 @@ export const uploadDocument = asyncHandler(async (req, res) => {
     console.log("Step 3: Uploading to Cloudinary...");
     const cloudinaryResponse = await uploadOnCloudinary(filePath);
     if (!cloudinaryResponse) throw new ApiError(500, "Failed to upload file to storage.");
+    uploadedPublicId = cloudinaryResponse.public_id || null;
+    uploadedUrl = cloudinaryResponse.secure_url || null;
 
     console.log("Step 4: Embedding + storing chunks...");
     const vectorStore = getVectorStore();
@@ -151,8 +162,13 @@ export const uploadDocument = asyncHandler(async (req, res) => {
       } catch (e) {
         console.error("Rollback: chunk cleanup failed:", e.message);
       }
-      if (document.cloudinaryPublicId || (document.filePath && document.filePath !== "pending")) {
-        await deleteFromCloudinary(document.cloudinaryPublicId || document.filePath);
+      const cloudRef =
+        uploadedPublicId ||
+        uploadedUrl ||
+        document.cloudinaryPublicId ||
+        (document.filePath && document.filePath !== "pending" ? document.filePath : null);
+      if (cloudRef) {
+        await deleteFromCloudinary(cloudRef);
       }
       await Document.deleteOne({ _id: document._id }).catch(() => {});
     }
@@ -214,7 +230,11 @@ export const deleteDocument = asyncHandler(async (req, res) => {
     }
   } catch (err) {
     console.error("Failed to delete vector chunks:", err.message);
+    throw new ApiError(500, "Failed to delete document data. Please try again.");
   }
+
+  // Remove this document's quiz attempts now that the chunks are purged.
+  await QuizAttempt.deleteMany({ documentId: document._id });
 
   // 2. Remove the original PDF from Cloudinary (best-effort; never blocks delete).
   //    Prefer the stored public_id; fall back to parsing the delivery URL for

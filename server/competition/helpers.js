@@ -36,6 +36,7 @@ export function resetRoomState(room) {
   if (room._timerInterval) { clearInterval(room._timerInterval); room._timerInterval = null; }
   if (room._roundTimer)    { clearTimeout(room._roundTimer);     room._roundTimer    = null; }
   if (room._blitzTimers)   { room._blitzTimers.forEach(t => clearTimeout(t)); room._blitzTimers.clear(); }
+  if (room._cleanupTimer)  { clearTimeout(room._cleanupTimer);   room._cleanupTimer  = null; } // keep the room alive
 
   Object.assign(room, {
     status:      "waiting",
@@ -46,6 +47,8 @@ export function resetRoomState(room) {
     roundAnswers: {},
     roundIndex:  0,
     playerTeam:  null,
+    rematchVotes: null,
+    startPlayerCount: null,
   });
 
   room.players.forEach(p => {

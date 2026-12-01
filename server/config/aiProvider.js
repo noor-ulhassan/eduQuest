@@ -75,8 +75,8 @@ export async function callAiModel(prompt, options = {}) {
     const text = await callGemini(prompt, model, json);
     return json ? JSON.parse(cleanJsonResponse(text)) : text;
   } catch (error) {
-    if (!isRateLimitError(error)) throw error;
-    console.warn(`Gemini rate limited (${model}), falling back to Groq...`);
+    if (!isRateLimitError(error) && !(error instanceof SyntaxError)) throw error;
+    console.warn(`Gemini rate limited or returned invalid JSON (${model}), falling back to Groq...`);
   }
 
   const text = await callGroq(prompt, model, json);

@@ -58,7 +58,9 @@ export function useGameSideEffects({
     if (gameState !== "playing" || userFinished || !currentQuestion) return;
     const onKeyDown = (e) => {
       if (isSubmitting || answerResult) return;
-      const choices = currentQuestion.choices;
+      // MCQ questions carry their answers in `options` (see server sanitizeQuestion)
+      const isMcq = !currentQuestion.interactionType || currentQuestion.interactionType === "mcq";
+      const choices = isMcq ? currentQuestion.options : null;
       if (!Array.isArray(choices) || choices.length === 0) return;
       const idx = parseInt(e.key) - 1;
       if (idx >= 0 && idx < choices.length) handleSubmitAnswer(choices[idx]);

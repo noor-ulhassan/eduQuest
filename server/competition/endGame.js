@@ -6,6 +6,18 @@ import { leaderboardTimers }      from "./helpers.js";
 import { rooms }                  from "./store.js";
 import { broadcastRoomListUpdate } from "./helpers.js";
 
+// Delete the room a minute after it ends, unless it was reset for a rematch.
+function scheduleRoomCleanup(io, roomCode, room) {
+  clearTimeout(room._cleanupTimer);
+  room._cleanupTimer = setTimeout(() => {
+    room._cleanupTimer = null;
+    if (rooms.get(roomCode) !== room || room.status !== "finished") return;
+    rooms.delete(roomCode);
+    console.log(`[Socket] Room ${roomCode} cleaned up`);
+    broadcastRoomListUpdate(io);
+  }, 60000);
+}
+
 export async function endGame(io, roomCode, room) {
   if (room.status === "finished") return; // prevent double-trigger
   room.status  = "finished";
@@ -79,7 +91,7 @@ export async function endGame(io, roomCode, room) {
 
   // Unranked (practice or solo) — skip XP and DB, clean up quickly
   if (unranked) {
-    setTimeout(() => { rooms.delete(roomCode); broadcastRoomListUpdate(io); }, 60000);
+    scheduleRoomCleanup(io, roomCode, room);
     return;
   }
 
@@ -125,11 +137,7 @@ export async function endGame(io, roomCode, room) {
     console.error("Error saving game results:", err);
   }
 
-  setTimeout(() => {
-    rooms.delete(roomCode);
-    console.log(`[Socket] Room ${roomCode} cleaned up`);
-    broadcastRoomListUpdate(io);
-  }, 60000);
+  scheduleRoomCleanup(io, roomCode, room);
 }
 
 async function awardXP(io, leaderboard, room, totalPlayers = 2, isDraw = false) {

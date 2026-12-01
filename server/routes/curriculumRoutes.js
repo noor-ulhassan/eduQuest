@@ -14,6 +14,7 @@ import {
   generateProblems,
 } from "../controllers/curriculumController.js";
 import { authenticate, requireAdmin } from "../middleware/authMiddleware.js";
+import { aiAdminLimiter } from "../middleware/rateLimits.js";
 
 const router = express.Router();
 
@@ -36,6 +37,6 @@ router.put("/:language/problem/:problemId", authenticate, requireAdmin, updatePr
 router.delete("/:language/problem/:problemId", authenticate, requireAdmin, deleteProblem);
 
 // Admin — AI generation
-router.post("/:language/chapter/:chapterId/generate", authenticate, requireAdmin, generateProblems);
+router.post("/:language/chapter/:chapterId/generate", authenticate, requireAdmin, aiAdminLimiter, generateProblems);
 
 export default router;

@@ -18,7 +18,10 @@ export function processSurvivalRound(io, roomCode, room) {
   });
   const lowestScore   = sorted[0].score;
   const lowestCorrect = sorted[0].correctAnswers || 0;
-  const toEliminate   = sorted.filter(p => p.score === lowestScore && (p.correctAnswers || 0) === lowestCorrect);
+  const tiedLowest    = sorted.filter(p => p.score === lowestScore && (p.correctAnswers || 0) === lowestCorrect);
+  // If every survivor is tied, nobody is eliminated this round (otherwise all
+  // players would be knocked out at once and the match ends with no finisher).
+  const toEliminate   = tiedLowest.length === active.length ? [] : tiedLowest;
   const roundsPlayed  = (room.roundIndex || 0) + 1;
 
   toEliminate.forEach(p => {

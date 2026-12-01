@@ -1,10 +1,16 @@
 import { Chapter } from "../models/Chapter.js";
+import { Course } from "../models/AiCourse.js";
+import { canViewCourse } from "./courseController.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 
 export const getChaptersByCourse = asyncHandler(async (req, res) => {
   const { courseId } = req.params;
+  const course = await Course.findOne({ courseId });
+  if (!course || !(await canViewCourse(course, req.user))) {
+    throw new ApiError(404, "Course not found");
+  }
   const chapters = await Chapter.find({ courseId }).sort({ chapterNumber: 1 });
   return res.status(200).json(new ApiResponse(200, { chapters }));
 });
