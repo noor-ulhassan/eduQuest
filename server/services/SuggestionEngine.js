@@ -21,18 +21,17 @@ export async function generateSuggestion(user) {
     attemptCount: { $gte: 2 },
   }).sort({ attemptCount: -1 });
 
-  if (weakTopics.length > 0) {
-    const weakest = weakTopics[0];
-    const course = await Course.findOne({ courseId: weakest.courseId });
+  for (const weak of weakTopics) {
+    const course = await Course.findOne({ courseId: weak.courseId });
     const chapters = course?.courseOutput?.chapters || [];
-    const chapter = chapters[weakest.chapterIndex];
+    const chapter = chapters[weak.chapterIndex];
+    // Skip topics whose course was deleted or whose chapter no longer exists.
+    if (!course || !chapter) continue;
     return {
       type: "revisit_lesson",
-      courseId: weakest.courseId,
-      chapterIndex: weakest.chapterIndex,
-      reason: chapter
-        ? `You've struggled with "${chapter.chapterName}" — reviewing it may help.`
-        : "You've had difficulty with a chapter in this course.",
+      courseId: weak.courseId,
+      chapterIndex: weak.chapterIndex,
+      reason: `You've struggled with "${chapter.chapterName}" — reviewing it may help.`,
       ctaLabel: "Review Chapter",
     };
   }
