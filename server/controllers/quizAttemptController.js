@@ -11,7 +11,7 @@ export const saveQuizAttempt = asyncHandler(async (req, res) => {
     throw new ApiError(400, "Missing required fields");
   }
 
-  const document = await Document.findById(documentId);
+  const document = await Document.findOne({ _id: documentId, userId: req.user._id });
   if (!document) throw new ApiError(404, "Document not found");
 
   const percentage = Math.round((score / totalQuestions) * 100);
