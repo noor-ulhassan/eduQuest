@@ -12,6 +12,24 @@ import { gradeAnswer }              from "./scoring.js";
 import { endGame }                  from "./endGame.js";
 import { processSurvivalRound, setBlitzQuestionTimer } from "./gameModes.js";
 
+// Each question generation is an AI call. Cap it per host so nobody can burn
+// the shared AI quota by starting/cancelling matches in a loop.
+const GENERATION_WINDOW_MS = 10 * 60 * 1000;
+const MAX_GENERATIONS_PER_WINDOW = 10;
+const generationLog = new Map(); // userId → recent generation timestamps
+
+function allowGeneration(userId) {
+  const now = Date.now();
+  const recent = (generationLog.get(userId) || []).filter((t) => now - t < GENERATION_WINDOW_MS);
+  if (recent.length >= MAX_GENERATIONS_PER_WINDOW) {
+    generationLog.set(userId, recent);
+    return false;
+  }
+  recent.push(now);
+  generationLog.set(userId, recent);
+  return true;
+}
+
 export function initializeSocket(io) {
   // ─── AUTH MIDDLEWARE ──────────────────────────────────────
   io.use(async (socket, next) => {
@@ -188,6 +206,7 @@ export function initializeSocket(io) {
         return callback?.({ success: true });
       }
       if (room.status === "generating") return callback?.({ success: false, message: "Questions are already being generated" });
+      if (!allowGeneration(socket.user.id)) return callback?.({ success: false, message: "You've started a lot of matches recently. Please wait a few minutes." });
 
       try {
         room.status = "generating";
