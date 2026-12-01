@@ -64,22 +64,21 @@ export const voteDiscussion = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const userId = req.user._id;
 
-  const discussion = await Discussion.findById(id);
-  if (!discussion) throw new ApiError(404, "Discussion not found");
-
-  const hasVoted = discussion.votes.some(
-    (v) => v.toString() === userId.toString(),
+  // Atomic toggle: remove the vote if present, otherwise add it. Avoids the
+  // read-modify-save race where simultaneous voters overwrite each other.
+  let discussion = await Discussion.findOneAndUpdate(
+    { _id: id, votes: userId },
+    { $pull: { votes: userId } },
+    { new: true },
   );
-
-  if (hasVoted) {
-    discussion.votes = discussion.votes.filter(
-      (v) => v.toString() !== userId.toString(),
+  if (!discussion) {
+    discussion = await Discussion.findOneAndUpdate(
+      { _id: id },
+      { $addToSet: { votes: userId } },
+      { new: true },
     );
-  } else {
-    discussion.votes.push(userId);
   }
-
-  await discussion.save();
+  if (!discussion) throw new ApiError(404, "Discussion not found");
 
   return res
     .status(200)
