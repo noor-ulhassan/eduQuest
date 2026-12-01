@@ -264,27 +264,45 @@ export const claimQuestReward = async (userId, questId, period) => {
   const user = await User.findById(userId);
   if (!user) throw new ApiError(404, "User not found");
 
-  await processEvent(
-    user,
-    XP_EVENTS.QUEST_CLAIMED,
-    { xpReward: def.xpReward },
-    { autoSave: false },
+  // Flip `claimed` atomically BEFORE paying out, so two simultaneous claims
+  // (double click, two tabs) can't both get the reward.
+  const questFilter = {
+    _id: doc._id,
+    periodStart: doc.periodStart,
+    quests: { $elemMatch: { id: questId, completed: true, claimed: false } },
+  };
+  const claimedDoc = await UserQuestProgress.findOneAndUpdate(
+    questFilter,
+    { $set: { "quests.$.claimed": true } },
+    { new: true },
   );
+  if (!claimedDoc) throw new ApiError(409, "Reward already claimed");
 
-  let shieldAwarded = 0;
-  if (def.shieldReward) {
-    const before = user.streakShields || 0;
-    user.streakShields = Math.min(2, before + def.shieldReward);
-    shieldAwarded = user.streakShields - before;
+  try {
+    await processEvent(
+      user,
+      XP_EVENTS.QUEST_CLAIMED,
+      { xpReward: def.xpReward },
+      { autoSave: false },
+    );
+
+    let shieldAwarded = 0;
+    if (def.shieldReward) {
+      const before = user.streakShields || 0;
+      user.streakShields = Math.min(2, before + def.shieldReward);
+      shieldAwarded = user.streakShields - before;
+    }
+
+    user.questsCompleted = (user.questsCompleted || 0) + 1;
+    await user.save();
+
+    return { user, xpAwarded: def.xpReward, shieldAwarded };
+  } catch (err) {
+    // Payout failed: release the claim so the user can try again.
+    await UserQuestProgress.updateOne(
+      { _id: doc._id, "quests.id": questId },
+      { $set: { "quests.$.claimed": false } },
+    ).catch(() => {});
+    throw err;
   }
-
-  user.questsCompleted = (user.questsCompleted || 0) + 1;
-
-  await user.save();
-
-  quest.claimed = true;
-  doc.markModified("quests");
-  await doc.save();
-
-  return { user, xpAwarded: def.xpReward, shieldAwarded };
 };
