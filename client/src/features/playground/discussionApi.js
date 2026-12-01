@@ -1,50 +1,29 @@
 import api from "../auth/authApi.js";
 
+// The api instance already unwraps axios, so each call resolves to the server
+// body { success, data, message }. Callers read `res.success` plus the payload
+// fields (discussions, discussion, votes, reply), so flatten them together.
+const unwrap = (body) => ({ success: body?.success, message: body?.message, ...(body?.data || {}) });
+
 export const getDiscussions = async (language, problemId) => {
-  const response = await api.get(
-    `/discussions?language=${language}&problemId=${problemId}`,
-  );
-  return response.data;
+  const params = new URLSearchParams({ language, problemId });
+  return unwrap(await api.get(`/discussions?${params}`));
 };
 
-export const getUserDiscussions = async (userId) => {
-  const response = await api.get(`/discussions/user/${userId}`);
-  return response.data;
-};
+export const getUserDiscussions = async (userId) =>
+  unwrap(await api.get(`/discussions/user/${userId}`));
 
-export const createDiscussion = async ({
-  title,
-  content,
-  language,
-  problemId,
-}) => {
-  const response = await api.post("/discussions", {
-    title,
-    content,
-    language,
-    problemId,
-  });
-  return response.data;
-};
+export const createDiscussion = async ({ title, content, language, problemId }) =>
+  unwrap(await api.post("/discussions", { title, content, language, problemId }));
 
-export const voteDiscussion = async (id) => {
-  const response = await api.put(`/discussions/${id}/vote`);
-  return response.data;
-};
+export const voteDiscussion = async (id) =>
+  unwrap(await api.put(`/discussions/${id}/vote`));
 
-export const replyToDiscussion = async (id, text) => {
-  const response = await api.post(`/discussions/${id}/reply`, { text });
-  return response.data;
-};
+export const replyToDiscussion = async (id, text) =>
+  unwrap(await api.post(`/discussions/${id}/reply`, { text }));
 
-export const deleteDiscussion = async (id) => {
-  const response = await api.delete(`/discussions/${id}`);
-  return response.data;
-};
+export const deleteDiscussion = async (id) =>
+  unwrap(await api.delete(`/discussions/${id}`));
 
-export const deleteReply = async (discussionId, replyId) => {
-  const response = await api.delete(
-    `/discussions/${discussionId}/reply/${replyId}`,
-  );
-  return response.data;
-};
+export const deleteReply = async (discussionId, replyId) =>
+  unwrap(await api.delete(`/discussions/${discussionId}/reply/${replyId}`));
