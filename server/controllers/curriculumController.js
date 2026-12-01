@@ -4,6 +4,16 @@ import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { callAiModel } from "../config/aiProvider.js";
 import { nanoid } from "nanoid";
+import PlaygroundProgress from "../models/PlaygroundProgress.js";
+
+const VALID_DIFFICULTIES = ["Easy", "Medium", "Hard", "Expert"];
+const DEFAULT_XP = { Easy: 10, Medium: 20, Hard: 35, Expert: 50 };
+
+const allProblemIds = (curriculum) => {
+  const ids = new Set();
+  for (const ch of curriculum.chapters) for (const p of ch.problems) ids.add(p.id);
+  return ids;
+};
 
 export const getAllCurriculumsMetadata = asyncHandler(async (req, res) => {
   const curriculums = await Curriculum.find(
@@ -51,6 +61,10 @@ export const addProblem = asyncHandler(async (req, res) => {
     throw new ApiError(400, "Invalid difficulty");
   }
 
+  if (problemData.id !== undefined && allProblemIds(curriculum).has(problemData.id)) {
+    throw new ApiError(409, "A problem with this id already exists in this curriculum");
+  }
+
   chapter.problems.push(problemData);
   await curriculum.save();
 
@@ -59,7 +73,7 @@ export const addProblem = asyncHandler(async (req, res) => {
 
 export const updateProblem = asyncHandler(async (req, res) => {
   const { language, problemId } = req.params;
-  const updates = req.body;
+  const { id: _ignoredId, _id: _ignoredObjectId, ...updates } = req.body || {};
 
   const curriculum = await Curriculum.findOne({ language });
   if (!curriculum) throw new ApiError(404, "Curriculum not found");
@@ -100,6 +114,10 @@ export const deleteProblem = asyncHandler(async (req, res) => {
   if (!problemFound) throw new ApiError(404, "Problem not found");
 
   await curriculum.save();
+  await PlaygroundProgress.updateMany(
+    { language },
+    { $pull: { completedProblems: problemId } },
+  );
   return res.status(200).json(new ApiResponse(200, null, "Problem deleted"));
 });
 
@@ -111,6 +129,8 @@ export const deleteCurriculum = asyncHandler(async (req, res) => {
 
   const result = await Curriculum.deleteOne({ language });
   if (result.deletedCount === 0) throw new ApiError(404, "Curriculum not found");
+
+  await PlaygroundProgress.deleteMany({ language });
 
   return res.status(200).json(new ApiResponse(200, null, "Curriculum deleted"));
 });
@@ -196,8 +216,15 @@ export const deleteChapter = asyncHandler(async (req, res) => {
   const idx = curriculum.chapters.findIndex((c) => c.id === chapterId);
   if (idx === -1) throw new ApiError(404, "Chapter not found");
 
+  const removedIds = curriculum.chapters[idx].problems.map((p) => p.id);
   curriculum.chapters.splice(idx, 1);
   await curriculum.save();
+  if (removedIds.length > 0) {
+    await PlaygroundProgress.updateMany(
+      { language },
+      { $pull: { completedProblems: { $in: removedIds } } },
+    );
+  }
 
   return res.status(200).json(new ApiResponse(200, null, "Chapter deleted"));
 });
@@ -206,13 +233,16 @@ export const deleteChapter = asyncHandler(async (req, res) => {
 
 export const generateProblems = asyncHandler(async (req, res) => {
   const { language, chapterId } = req.params;
-  const { chapterTitle, count = 3 } = req.body;
+  const { chapterTitle: bodyChapterTitle, count: rawCount = 3 } = req.body;
+  const parsedCount = Math.floor(Number(rawCount));
+  const count = Number.isFinite(parsedCount) ? Math.min(10, Math.max(1, parsedCount)) : 3;
 
   const curriculum = await Curriculum.findOne({ language });
   if (!curriculum) throw new ApiError(404, "Curriculum not found");
 
   const chapter = curriculum.chapters.find((c) => c.id === chapterId);
   if (!chapter) throw new ApiError(404, "Chapter not found");
+  const chapterTitle = chapter.title || bodyChapterTitle;
 
   const mode = curriculum.executionMode || (
     ["html", "css"].includes(language) ? "livepreview" :
@@ -263,11 +293,31 @@ Return ONLY raw JSON — no markdown, no explanation:
   const problems = result?.problems;
   if (!Array.isArray(problems) || problems.length === 0) throw new ApiError(500, "AI returned no problems");
 
-  problems.forEach((p) => {
-    if (!p.id) p.id = nanoid(8);
-    chapter.problems.push(p);
-  });
+  const usedIds = allProblemIds(curriculum);
+  const normalized = [];
+  for (const raw of problems) {
+    if (!raw || typeof raw !== "object") continue;
+    if (typeof raw.title !== "string" || !raw.title.trim()) continue;
+    if (typeof raw.description !== "string" || !raw.description.trim()) continue;
+
+    const difficulty =
+      VALID_DIFFICULTIES.find(
+        (d) => d.toLowerCase() === String(raw.difficulty || "").trim().toLowerCase(),
+      ) || "Easy";
+    const xpNum = Number(raw.xp);
+    const xp = Number.isFinite(xpNum) && xpNum > 0 ? xpNum : DEFAULT_XP[difficulty];
+
+    // Always issue a fresh id so AI output can never collide with existing problems.
+    let id = nanoid(8);
+    while (usedIds.has(id)) id = nanoid(8);
+    usedIds.add(id);
+
+    normalized.push({ ...raw, id, title: raw.title.trim(), description: raw.description, difficulty, xp });
+  }
+  if (normalized.length === 0) throw new ApiError(500, "AI returned no valid problems");
+
+  normalized.forEach((p) => chapter.problems.push(p));
   await curriculum.save();
 
-  return res.status(200).json(new ApiResponse(200, { problems }, "Problems generated"));
+  return res.status(200).json(new ApiResponse(200, { problems: normalized }, "Problems generated"));
 });
