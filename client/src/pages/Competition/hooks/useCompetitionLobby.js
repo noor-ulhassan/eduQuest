@@ -104,16 +104,21 @@ export function useCompetitionLobby({ paramCode, searchParams, user, dispatch, n
     };
   }, [user]);
 
-  // ─── Reconnect: resync game state after socket drops ─────────
-  useEffect(() => {
-    if (!socket) return;
-    const handleReconnect = () => {
-      const code = roomCodeRef.current;
-      if (!code) return;
-      console.log("[Socket] Reconnected — syncing state...");
-      socket.emit("syncState", { roomCode: code }, (state) => {
+  // ─── Pull full game state from the server ────────────────────
+  // Used after a socket reconnect and when a page refresh re-joins a game
+  // that is already running.
+  const syncGameState = useCallback((code, { announce = true } = {}) => {
+    if (!socket || !code) return;
+    socket.emit("syncState", { roomCode: code }, (state) => {
         if (!state?.success) return;
         setLeaderboard(state.leaderboard || []);
+        if (state.totalQuestions) setTotalQuestions(state.totalQuestions);
+        if (state.playerTeam) setPlayerTeam(state.playerTeam);
+        if (state.userFinished && state.finishData) {
+          setFinishData(state.finishData);
+          setUserFinished(true);
+          if (state.eliminated) setIsEliminated(true);
+        }
         if (state.settings) {
           setSettings(state.settings);
           if (state.settings.gameMode) {
@@ -133,18 +138,23 @@ export function useCompetitionLobby({ paramCode, searchParams, user, dispatch, n
           }
           setSelectedAnswer(null);
           setAnswerResult(null);
-          toast.success("Reconnected to game!");
+          if (announce) toast.success("Reconnected to game!");
         } else if (state.gameState === "finished") {
           setGameState("finished");
           setFinalResults(state.leaderboard);
         } else {
           setGameState("lobby");
         }
-      });
-    };
+    });
+  }, [socket]);
+
+  // ─── Reconnect: resync game state after socket drops ─────────
+  useEffect(() => {
+    if (!socket) return;
+    const handleReconnect = () => syncGameState(roomCodeRef.current);
     socket.io?.on("reconnect", handleReconnect);
     return () => { socket.io?.off("reconnect", handleReconnect); };
-  }, [socket]);
+  }, [socket, syncGameState]);
 
   // ─── Socket event listeners ───────────────────────────────────
   useEffect(() => {
@@ -174,7 +184,7 @@ export function useCompetitionLobby({ paramCode, searchParams, user, dispatch, n
   useEffect(() => {
     if (!paramCode || !socket || room) return;
     const attempt = () => handleJoinRoom(paramCode);
-    if (socket.connected) { attempt(); } else { socket.on("connect", attempt); return () => socket.off("connect", attempt); }
+    if (socket.connected) { attempt(); } else { socket.once("connect", attempt); return () => socket.off("connect", attempt); }
   }, [paramCode, socket]); // eslint-disable-line
 
   // ─── Auto-join from ?join= query param ───────────────────────
@@ -182,7 +192,7 @@ export function useCompetitionLobby({ paramCode, searchParams, user, dispatch, n
     const joinParam = searchParams.get("join");
     if (!joinParam || !socket || room) return;
     const attempt = () => handleJoinRoom(joinParam);
-    if (socket.connected) { attempt(); } else { socket.on("connect", attempt); return () => socket.off("connect", attempt); }
+    if (socket.connected) { attempt(); } else { socket.once("connect", attempt); return () => socket.off("connect", attempt); }
   }, [searchParams, socket]); // eslint-disable-line
 
   // ─── Auto-create room when arriving at /lobby with no code ────
@@ -193,7 +203,7 @@ export function useCompetitionLobby({ paramCode, searchParams, user, dispatch, n
       autoCreateFired.current = true;
       handleCreateRoom();
     };
-    if (socket.connected) { attempt(); } else { socket.on("connect", attempt); return () => socket.off("connect", attempt); }
+    if (socket.connected) { attempt(); } else { socket.once("connect", attempt); return () => socket.off("connect", attempt); }
   }, [socket]); // eslint-disable-line
 
   // ─── Auto-spectate ────────────────────────────────────────────
@@ -224,7 +234,7 @@ export function useCompetitionLobby({ paramCode, searchParams, user, dispatch, n
         }
       });
     };
-    if (socket.connected) { attempt(); } else { socket.on("connect", attempt); return () => socket.off("connect", attempt); }
+    if (socket.connected) { attempt(); } else { socket.once("connect", attempt); return () => socket.off("connect", attempt); }
   }, [isSpectator, paramCode, socket]);
 
 
@@ -280,7 +290,11 @@ export function useCompetitionLobby({ paramCode, searchParams, user, dispatch, n
           setRoomCode(response.room.roomCode);
           setPendingRequests(response.room.pendingRequests || []);
           let newState = "lobby";
-          if (response.room.status === "active") newState = "playing";
+          if (response.room.status === "active") {
+            newState = "playing";
+            // Re-joined a running game (e.g. after a refresh): fetch the question & timer.
+            syncGameState(response.room.roomCode, { announce: false });
+          }
           else if (response.room.status === "ready") { newState = "ready"; setReadyQuestionCount(response.room.totalQuestions || 0); }
           else if (response.room.status === "generating") newState = "generating";
           setGameState(newState);
@@ -290,7 +304,7 @@ export function useCompetitionLobby({ paramCode, searchParams, user, dispatch, n
         }
       });
     },
-    [socket, joinCode]
+    [socket, joinCode, syncGameState]
   );
 
   const handleUpdateSettings = (keyOrObj, value) => {
