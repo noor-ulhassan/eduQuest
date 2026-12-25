@@ -21,6 +21,7 @@ import discussionRoutes from "./routes/discussionRoutes.js";
 import { initializeSocket } from "./competition/socketHandler.js";
 import quizAttemptRoute from "./routes/quizAttemptRoutes.js";
 import questRoute from "./routes/questRoutes.js";
+import gamificationRoute from "./routes/gamificationRoutes.js";
 import skillRoute from "./routes/skillRoute.js";
 import suggestionRoute from "./routes/suggestionRoutes.js";
 import errorHandler from "./middleware/errorHandler.js";
@@ -85,6 +86,7 @@ app.use("/api/v1/code", codeRoute);
 app.use("/api/v1/chapters", chapterRoute);
 app.use("/api/v1/discussions", discussionRoutes);
 app.use("/api/v1/quests", questRoute);
+app.use("/api/v1/gamification", gamificationRoute);
 app.use("/api/v1/skills", skillRoute);
 app.use("/api/v1/suggestions", suggestionRoute);
 

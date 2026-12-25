@@ -1,10 +1,7 @@
 import PlaygroundProgress from "../models/PlaygroundProgress.js";
 import TopicPerformance from "../models/TopicPerformance.js";
-import { User } from "../models/user.model.js";
-import { incrementStreak } from "../utils/streak.js";
-import { processEvent, computeXP, XP_EVENTS } from "../services/GamificationService.js";
+import { recordActivity, playerState } from "../gamification/index.js";
 import { Curriculum } from "../models/Curriculum.js";
-import { onPlaygroundSolve, updateStreakKeeperQuest } from "../utils/questEngine.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
@@ -101,7 +98,7 @@ const alreadyCompletedResponse = (res, user) =>
     new ApiResponse(200, {
       message: "Problem already completed",
       alreadyCompleted: true,
-      user,
+      user: playerState(user),
     }),
   );
 
@@ -191,14 +188,9 @@ export const completeProblem = asyncHandler(async (req, res) => {
       ? req.body.solveTimeMs
       : null;
 
-  const adjustedXP = computeXP(XP_EVENTS.PROBLEM_SOLVED, { baseXP, usedHints, difficulty, solveTimeMs });
-
   const updatedProgress = await PlaygroundProgress.findOneAndUpdate(
     { userId, language, completedProblems: { $ne: problemId } },
-    {
-      $addToSet: { completedProblems: problemId },
-      $inc: { totalXpEarned: adjustedXP },
-    },
+    { $addToSet: { completedProblems: problemId } },
     { new: true },
   );
 
@@ -208,12 +200,7 @@ export const completeProblem = asyncHandler(async (req, res) => {
       return alreadyCompletedResponse(res, req.user);
     }
     try {
-      await PlaygroundProgress.create({
-        userId,
-        language,
-        completedProblems: [problemId],
-        totalXpEarned: adjustedXP,
-      });
+      await PlaygroundProgress.create({ userId, language, completedProblems: [problemId] });
     } catch (createErr) {
       if (createErr.code !== 11000) throw createErr;
       return alreadyCompletedResponse(res, req.user);
@@ -222,78 +209,37 @@ export const completeProblem = asyncHandler(async (req, res) => {
 
   const progress =
     updatedProgress || (await PlaygroundProgress.findOne({ userId, language }));
+  const solved = new Set(progress.completedProblems);
+  const isFinished = (chapter) => chapter.problems.every((p) => solved.has(p.id));
+  const chapter = curriculum.chapters.find((ch) => ch.problems.some((p) => p.id === problemId));
 
-  let user = await User.findById(userId);
-  user = await incrementStreak(user, { autoSave: false });
-  user = await processEvent(
-    user,
-    XP_EVENTS.PROBLEM_SOLVED,
-    { baseXP, usedHints, difficulty, solveTimeMs, totalSolved: progress.completedProblems.length },
-    { autoSave: false },
+  const { user, rewards } = await recordActivity(
+    userId,
+    {
+      type: "solve",
+      baseXP,
+      language,
+      difficulty,
+      usedHints,
+      solveTimeMs,
+      chapterCompleted: isFinished(chapter),
+      languageCompleted: curriculum.chapters.every(isFinished),
+    },
+    { key: `solve:${language}:${problemId}` },
+  ).catch(async (err) => {
+    // Not paid, so don't leave it marked as solved: the student can retry.
+    await PlaygroundProgress.updateOne({ _id: progress._id }, { $pull: { completedProblems: problemId } });
+    throw err;
+  });
+  if (!rewards) return alreadyCompletedResponse(res, user);
+
+  await PlaygroundProgress.updateOne(
+    { _id: progress._id },
+    { $inc: { totalXpEarned: rewards.lines[0].xp } },
   );
-  await user.save();
-
-  let bonusXP = 0;
-  let chapterCompleted = false;
-  let languageCompleted = false;
-
-  const completedSet = new Set(progress.completedProblems.map(String));
-
-  const solvedChapter = curriculum.chapters.find((ch) =>
-    ch.problems.some((p) => p.id === problemId),
-  );
-
-  if (solvedChapter) {
-    chapterCompleted = solvedChapter.problems.every((p) =>
-      completedSet.has(p.id),
-    );
-    if (chapterCompleted) {
-      bonusXP += computeXP(XP_EVENTS.CHAPTER_COMPLETED, {});
-      user = await processEvent(user, XP_EVENTS.CHAPTER_COMPLETED, {}, { autoSave: false });
-    }
-
-    languageCompleted = curriculum.chapters.every((ch) =>
-      ch.problems.every((p) => completedSet.has(p.id)),
-    );
-    if (languageCompleted) {
-      bonusXP += computeXP(XP_EVENTS.LANGUAGE_MASTERED, { language });
-      user = await processEvent(user, XP_EVENTS.LANGUAGE_MASTERED, { language }, { autoSave: false });
-    }
-  }
-
-  if (bonusXP > 0) await user.save();
-
-  onPlaygroundSolve(userId, { language, difficulty: difficulty.toLowerCase(), usedHints })
-    .catch((err) => console.error("[Playground] Quest update error:", err));
-  updateStreakKeeperQuest(userId, user.dayStreak)
-    .catch((err) => console.error("[Playground] Streak quest update error:", err));
   computeAndSave(req.user).catch(() => {});
 
-  const isHardOrExpert = ["hard", "expert"].includes(difficulty.toLowerCase());
-  const earnedSpeedBonus = isHardOrExpert && solveTimeMs != null && solveTimeMs <= 600_000;
-
-  const updatedUser = {
-    _id: user._id,
-    name: user.name,
-    email: user.email,
-    avatarUrl: user.avatarUrl,
-    xp: user.xp,
-    level: user.level,
-    league: user.league,
-    badges: user.badges,
-    dayStreak: user.dayStreak,
-  };
-
   return res.status(200).json(
-    new ApiResponse(200, {
-      message: `+${adjustedXP} XP earned!`,
-      xp: adjustedXP,
-      bonusXP: bonusXP > 0 ? bonusXP : undefined,
-      chapterCompleted: chapterCompleted || undefined,
-      languageCompleted: languageCompleted || undefined,
-      earnedSpeedBonus: earnedSpeedBonus || undefined,
-      user: updatedUser,
-      progress,
-    }),
+    new ApiResponse(200, { rewards, user: playerState(user), progress }),
   );
 });

@@ -3,9 +3,7 @@ import mermaid from "mermaid";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, Play } from "lucide-react";
 import api from "@/features/auth/authApi";
-import { useDispatch, useSelector } from "react-redux";
-import { updateUserStats } from "@/features/auth/authSlice";
-import { emit } from "@/lib/gamificationBus";
+import { celebrate } from "@/features/gamification/celebrate";
 import SlideshowPlayer from "./SlideshowPlayer";
 
 mermaid.initialize({ startOnLoad: false, theme: "neutral" });
@@ -90,8 +88,6 @@ function ChapterContent({
   onProgressUpdate,
 }) {
   const topicRefs = useRef([]);
-  const dispatch = useDispatch();
-  const { user } = useSelector((state) => state.auth);
   const [showSlideshow, setShowSlideshow] = useState(false);
 
   useEffect(() => {
@@ -119,23 +115,7 @@ function ChapterContent({
         chapterName: chapter.chapterName,
       });
 
-      if (response?.data?.user) {
-        const prevUser = user;
-        dispatch(updateUserStats(response.data.user));
-        if (response.data.xpAwarded > 0) {
-          emit({ type: "xp", amount: response.data.xpAwarded });
-        }
-        if (response.data.user.level > (prevUser?.level ?? 0)) {
-          emit({ type: "levelUp", level: response.data.user.level });
-        }
-        if (response.data.user.league !== prevUser?.league) {
-          emit({ type: "rankUp", league: response.data.user.league });
-        }
-        const prevBadges = prevUser?.badges ?? [];
-        (response.data.user.badges ?? [])
-          .filter((b) => !prevBadges.find((pb) => pb.title === b.title))
-          .forEach((b) => emit({ type: "badge", ...b }));
-      }
+      celebrate(response.data);
 
       onProgressUpdate();
     } catch (error) {

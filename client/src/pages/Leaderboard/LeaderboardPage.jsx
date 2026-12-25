@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useSelector } from "react-redux";
 import { motion } from "motion/react";
+import { useQuery } from "@tanstack/react-query";
 import {
   getGlobalLeaderboard,
   getPlaygroundLeaderboard,
@@ -16,17 +17,26 @@ import {
   CalendarDays,
   Zap,
   ChevronRight,
+  Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
-  LEAGUE_LEVELS,
   getLeagueStyle,
   getLeagueProgress,
 } from "@/lib/leagues";
 import { DottedGlowBackground } from "@/components/ui/dotted-glow-background";
+import Countdown from "@/components/gamification/Countdown";
+import DivisionPanel from "./DivisionPanel";
 
 // ─── Tab definitions ───────────────────────────────────────────────────────────
 const TABS = [
+  {
+    id: "division",
+    label: "Division",
+    icon: Users,
+    description:
+      "Your weekly group, ranked on XP earned since Monday 00:00 UTC.",
+  },
   {
     id: "global",
     label: "Global XP",
@@ -68,8 +78,7 @@ const TABS = [
     id: "weekly",
     label: "Weekly",
     icon: CalendarDays,
-    description:
-      "This week's competition XP — resets every Monday at midnight.",
+    description: "All XP earned this week. Resets Monday 00:00 UTC.",
     colLabel: "WEEKLY XP",
     fetchFn: getWeeklyLeaderboard,
     metricFn: (e) => `${e.weeklyXP ?? 0} XP`,
@@ -149,65 +158,55 @@ const RankBadge = ({ rank }) => {
   );
 };
 
+const ActiveTitle = ({ title }) =>
+  title ? (
+    <p className="text-[10px] text-amber-400/80 truncate max-w-full">{title}</p>
+  ) : null;
+
 const RowSkeleton = () => (
   <div className="h-[68px] rounded-xl animate-pulse bg-white/[0.02] border border-white/[0.04]" />
 );
+
+// The League column is hidden on phones.
+const GRID_COLS =
+  "grid items-center gap-2 sm:gap-3 px-4 grid-cols-[2rem_minmax(0,1fr)_5.5rem] sm:grid-cols-[2rem_minmax(0,1fr)_9rem_6.5rem_1.5rem]";
+
+const useLeaderboard = (tabId, enabled = true) =>
+  useQuery({
+    queryKey: ["leaderboard", tabId],
+    queryFn: async () => {
+      const response = await TABS.find((t) => t.id === tabId).fetchFn();
+      if (!response.success) throw new Error(response.message);
+      return response.data;
+    },
+    enabled,
+    staleTime: 60 * 1000,
+  });
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
 const Leaderboard = () => {
   const { user: currentUser } = useSelector((state) => state.auth);
 
-  const [activeTab, setActiveTab] = useState("global");
-  const [tabData, setTabData] = useState({});
-  const [loading, setLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState("division");
 
   const activeTabDef = TABS.find((t) => t.id === activeTab);
-  const leaderboard = tabData[activeTab] ?? [];
+  const isDivision = activeTab === "division";
 
-  const fetchTab = useCallback(
-    async (tabId) => {
-      if (tabData[tabId]) return;
-      setLoading(true);
-      try {
-        const tabDef = TABS.find((t) => t.id === tabId);
-        const response = await tabDef.fetchFn();
-        if (response.success) {
-          setTabData((prev) => ({
-            ...prev,
-            [tabId]: response.data?.data ?? [],
-          }));
-        }
-      } catch (err) {
-        console.error(`Failed to fetch ${tabId} leaderboard`, err);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [tabData],
-  );
+  // The bottom bar needs the global rank whichever tab is open.
+  const globalQuery = useLeaderboard("global");
+  const tabQuery = useLeaderboard(activeTab, !isDivision);
 
-  useEffect(() => {
-    fetchTab("global");
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- load the default tab once on mount
-  }, []);
-
-  const handleTabChange = (tabId) => {
-    setActiveTab(tabId);
-    fetchTab(tabId);
-  };
+  const leaderboard = tabQuery.data?.data ?? [];
+  const loading = tabQuery.isLoading;
+  const failed = tabQuery.isError && !tabQuery.data;
+  const myRank = globalQuery.data?.myRank;
 
   const top3 = leaderboard.slice(0, 3);
   const rest = leaderboard.slice(3);
 
-  const currentUserRank = currentUser
-    ? leaderboard.findIndex(
-        (u) => u._id?.toString() === currentUser._id?.toString(),
-      ) + 1
-    : 0;
-
   const leagueProgressData = currentUser
-    ? getLeagueProgress(currentUser.level ?? 1, currentUser.league ?? "Bronze")
+    ? getLeagueProgress(currentUser.xp ?? 0, currentUser.league ?? "Bronze")
     : null;
 
   // ── Render ─────────────────────────────────────────────────────────────────
@@ -237,6 +236,11 @@ const Leaderboard = () => {
               <p className="text-zinc-500 text-sm leading-relaxed max-w-xs">
                 {activeTabDef.description}
               </p>
+              {activeTab === "weekly" && tabQuery.data?.endsAt && (
+                <p className="text-[11px] font-bold text-zinc-600 mt-2">
+                  <Countdown to={tabQuery.data.endsAt} prefix="Ends in" />
+                </p>
+              )}
             </div>
 
             {/* Tab strip */}
@@ -247,7 +251,9 @@ const Leaderboard = () => {
                 return (
                   <button
                     key={tab.id}
-                    onClick={() => handleTabChange(tab.id)}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => setActiveTab(tab.id)}
                     className={cn(
                       "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all whitespace-nowrap border",
                       isActive
@@ -255,7 +261,7 @@ const Leaderboard = () => {
                         : "text-zinc-500 bg-white/[0.02] border-white/[0.06] hover:text-zinc-200 hover:border-white/10",
                     )}
                   >
-                    <Icon className="w-3 h-3" />
+                    <Icon aria-hidden="true" className="w-3 h-3" />
                     {tab.label}
                   </button>
                 );
@@ -265,7 +271,7 @@ const Leaderboard = () => {
 
           {/* ── Podium — global tab only ────────────────────────────────────── */}
           {activeTab === "global" && !loading && top3.length > 0 && (
-            <div className="flex flex-col md:flex-row items-end justify-center gap-3 mb-8">
+            <div className="flex flex-col md:flex-row items-center md:items-end justify-center gap-3 mb-8">
               {/* 2nd place */}
               {top3[1] &&
                 (() => {
@@ -295,13 +301,14 @@ const Leaderboard = () => {
                       <span className="font-bold text-sm text-metallic text-center truncate max-w-full">
                         {top3[1].username || top3[1].name}
                       </span>
+                      <ActiveTitle title={top3[1].activeTitle} />
                       <div
                         className={cn(
                           "flex items-center gap-1 text-[11px] font-semibold",
                           s.color,
                         )}
                       >
-                        <LI className="w-3 h-3" />
+                        <LI aria-hidden="true" className="w-3 h-3" />
                         {top3[1].league ?? "Bronze"}
                       </div>
                       <span className="font-black text-base mt-0.5 text-metallic-orange">
@@ -341,13 +348,14 @@ const Leaderboard = () => {
                       <span className="font-black text-lg text-metallic text-center truncate max-w-full mt-1">
                         {top3[0].username || top3[0].name}
                       </span>
+                      <ActiveTitle title={top3[0].activeTitle} />
                       <div
                         className={cn(
                           "flex items-center gap-1.5 text-[11px] font-semibold",
                           s.color,
                         )}
                       >
-                        <LI className="w-3.5 h-3.5" />
+                        <LI aria-hidden="true" className="w-3.5 h-3.5" />
                         {top3[0].league ?? "Bronze"}
                       </div>
                       <span className="font-black text-xl mt-1 text-metallic-orange">
@@ -386,13 +394,14 @@ const Leaderboard = () => {
                       <span className="font-bold text-sm text-metallic text-center truncate max-w-full">
                         {top3[2].username || top3[2].name}
                       </span>
+                      <ActiveTitle title={top3[2].activeTitle} />
                       <div
                         className={cn(
                           "flex items-center gap-1 text-[11px] font-semibold",
                           s.color,
                         )}
                       >
-                        <LI className="w-3 h-3" />
+                        <LI aria-hidden="true" className="w-3 h-3" />
                         {top3[2].league ?? "Bronze"}
                       </div>
                       <span className="font-black text-base mt-0.5 text-metallic-orange">
@@ -404,116 +413,139 @@ const Leaderboard = () => {
             </div>
           )}
 
-          {/* ── Column headers ────────────────────────────────────────────────── */}
-          <div
-            className="grid items-center gap-3 px-4 mb-2.5 text-[10px] font-bold uppercase tracking-[0.15em] text-zinc-600"
-            style={{ gridTemplateColumns: "2rem 1fr 9rem 6.5rem 1.5rem" }}
-          >
-            <div>Rank</div>
-            <div>Player</div>
-            <div>League</div>
-            <div className="text-right">{activeTabDef.colLabel}</div>
-            <div />
-          </div>
-
-          {/* ── List ─────────────────────────────────────────────────────────── */}
-          <div className="space-y-1.5">
-            {loading ? (
-              [...Array(7)].map((_, i) => <RowSkeleton key={i} />)
-            ) : leaderboard.length === 0 ? (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="py-24 flex flex-col items-center gap-4"
+          {isDivision ? (
+            <DivisionPanel />
+          ) : (
+            <>
+              {/* ── Column headers ────────────────────────────────────────────────── */}
+              <div
+                className={cn(
+                  GRID_COLS,
+                  "mb-2.5 text-[10px] font-bold uppercase tracking-[0.15em] text-zinc-600",
+                )}
               >
-                <Trophy className="w-10 h-10 text-zinc-800" />
-                <p className="text-zinc-600 font-semibold text-sm">
-                  No rankings yet — be the first to earn a spot!
-                </p>
-              </motion.div>
-            ) : (
-              (activeTab === "global" ? rest : leaderboard).map(
-                (entry, idx) => {
-                  const rank = activeTab === "global" ? idx + 4 : idx + 1;
-                  const ls = getLeagueStyle(entry.league ?? "Bronze");
-                  const LI = ls.icon;
-                  const isMe =
-                    currentUser &&
-                    entry._id?.toString() === currentUser._id?.toString();
+                <div>Rank</div>
+                <div>Player</div>
+                <div className="hidden sm:block">League</div>
+                <div className="text-right">{activeTabDef.colLabel}</div>
+                <div className="hidden sm:block" />
+              </div>
 
-                  return (
-                    <motion.div
-                      key={entry._id}
-                      initial={{ opacity: 0, x: -6 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: idx * 0.025, duration: 0.2 }}
-                      className={cn(
-                        "grid items-center gap-3 px-4 h-[68px] rounded-xl transition-all group border",
-                        isMe
-                          ? "bg-red-600/[0.05] border-red-500/20"
-                          : "bg-white/[0.02] border-transparent hover:border-white/[0.07]",
-                      )}
-                      style={{
-                        gridTemplateColumns: "2rem 1fr 9rem 6.5rem 1.5rem",
-                      }}
+              {/* ── List ─────────────────────────────────────────────────────────── */}
+              <div className="space-y-1.5">
+                {loading ? (
+                  [...Array(7)].map((_, i) => <RowSkeleton key={i} />)
+                ) : failed ? (
+                  <div role="alert" className="py-24 flex flex-col items-center gap-4">
+                    <p className="text-zinc-500 font-semibold text-sm">
+                      Couldn&apos;t load this leaderboard.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => tabQuery.refetch()}
+                      className="px-3 py-1.5 rounded-lg text-[11px] font-bold border text-red-400 bg-red-600/10 border-red-500/30"
                     >
-                      {/* Rank */}
-                      <RankBadge rank={rank} />
+                      Retry
+                    </button>
+                  </div>
+                ) : leaderboard.length === 0 ? (
+                  <motion.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    className="py-24 flex flex-col items-center gap-4"
+                  >
+                    <Trophy aria-hidden="true" className="w-10 h-10 text-zinc-800" />
+                    <p className="text-zinc-600 font-semibold text-sm">
+                      No rankings yet — be the first to earn a spot!
+                    </p>
+                  </motion.div>
+                ) : (
+                  (activeTab === "global" ? rest : leaderboard).map(
+                    (entry, idx) => {
+                      const rank = activeTab === "global" ? idx + 4 : idx + 1;
+                      const ls = getLeagueStyle(entry.league ?? "Bronze");
+                      const LI = ls.icon;
+                      const isMe =
+                        currentUser &&
+                        entry._id?.toString() === currentUser._id?.toString();
 
-                      {/* Player */}
-                      <div className="flex items-center gap-3 min-w-0">
-                        <Avatar src={entry.avatarUrl} seed={entry._id} />
-                        <div className="min-w-0">
-                          <p
-                            className={cn(
-                              "font-bold text-sm truncate",
-                              isMe ? "text-red-400" : "text-white",
-                            )}
-                          >
-                            {entry.username || entry.name}
-                          </p>
-                          {isMe && (
-                            <span className="text-[9px] font-black tracking-widest text-red-500/70 uppercase">
-                              You
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* League */}
-                      <div className="flex items-center gap-2 min-w-0">
-                        <div
+                      return (
+                        <motion.div
+                          key={entry._id}
+                          initial={{ opacity: 0, x: -6 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          transition={{ delay: idx * 0.025, duration: 0.2 }}
                           className={cn(
-                            "w-1.5 h-1.5 rounded-full shrink-0",
-                            ls.bar,
-                          )}
-                        />
-                        <span
-                          className={cn(
-                            "text-xs font-semibold truncate",
-                            ls.color,
+                            GRID_COLS,
+                            "h-[68px] rounded-xl transition-all group border",
+                            isMe
+                              ? "bg-red-600/[0.05] border-red-500/20"
+                              : "bg-white/[0.02] border-transparent hover:border-white/[0.07]",
                           )}
                         >
-                          {entry.league ?? "Bronze"}
-                        </span>
-                        <span className="text-[10px] text-zinc-600 font-bold px-1.5 py-0.5 rounded bg-white/[0.04] shrink-0">
-                          Lv{entry.level ?? 1}
-                        </span>
-                      </div>
+                          {/* Rank */}
+                          <RankBadge rank={rank} />
 
-                      {/* Metric */}
-                      <div className="text-right font-black text-sm tabular-nums text-metallic-orange">
-                        {activeTabDef.metricFn(entry)}
-                      </div>
+                          {/* Player */}
+                          <div className="flex items-center gap-3 min-w-0">
+                            <Avatar src={entry.avatarUrl} seed={entry._id} />
+                            <div className="min-w-0">
+                              <p
+                                className={cn(
+                                  "font-bold text-sm truncate",
+                                  isMe ? "text-red-400" : "text-white",
+                                )}
+                              >
+                                {entry.username || entry.name}
+                              </p>
+                              <ActiveTitle title={entry.activeTitle} />
+                              {isMe && (
+                                <span className="text-[9px] font-black tracking-widest text-red-500/70 uppercase">
+                                  You
+                                </span>
+                              )}
+                            </div>
+                          </div>
 
-                      {/* Arrow */}
-                      <ChevronRight className="w-3.5 h-3.5 text-zinc-700 opacity-0 group-hover:opacity-100 transition-opacity" />
-                    </motion.div>
-                  );
-                },
-              )
-            )}
-          </div>
+                          {/* League */}
+                          <div className="hidden sm:flex items-center gap-2 min-w-0">
+                            <div
+                              className={cn(
+                                "w-1.5 h-1.5 rounded-full shrink-0",
+                                ls.bar,
+                              )}
+                            />
+                            <span
+                              className={cn(
+                                "text-xs font-semibold truncate",
+                                ls.color,
+                              )}
+                            >
+                              {entry.league ?? "Bronze"}
+                            </span>
+                            <span className="text-[10px] text-zinc-600 font-bold px-1.5 py-0.5 rounded bg-white/[0.04] shrink-0">
+                              Lv{entry.level ?? 1}
+                            </span>
+                          </div>
+
+                          {/* Metric */}
+                          <div className="text-right font-black text-sm tabular-nums text-metallic-orange">
+                            {activeTabDef.metricFn(entry)}
+                          </div>
+
+                          {/* Arrow */}
+                          <ChevronRight
+                            aria-hidden="true"
+                            className="hidden sm:block w-3.5 h-3.5 text-zinc-700 opacity-0 group-hover:opacity-100 transition-opacity"
+                          />
+                        </motion.div>
+                      );
+                    },
+                  )
+                )}
+              </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -526,7 +558,7 @@ const Leaderboard = () => {
           {/* Left: user identity */}
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-full bg-red-600/10 border border-red-500/20 flex items-center justify-center font-black text-sm text-red-400 shrink-0">
-              {currentUserRank || "—"}
+              {myRank || "—"}
             </div>
             <Avatar
               src={currentUser?.avatarUrl || currentUser?.imageUrl}
@@ -535,7 +567,7 @@ const Leaderboard = () => {
             />
             <div>
               <div className="text-[9px] font-black tracking-widest text-red-500/70 uppercase">
-                Global Rank #{currentUserRank || "—"}
+                Global Rank #{myRank || "—"}
               </div>
               <div className="font-bold text-[13px] text-white">
                 {currentUser.username || currentUser.name}
@@ -560,7 +592,7 @@ const Leaderboard = () => {
                       s.color,
                     )}
                   >
-                    <LI className="w-4 h-4" />
+                    <LI aria-hidden="true" className="w-4 h-4" />
                     {currentUser.league ?? "Bronze"}
                   </div>
                 </div>
@@ -574,8 +606,7 @@ const Leaderboard = () => {
                   <span>{currentUser.league ?? "Bronze"}</span>
                   <span>
                     {leagueProgressData.nextLeague} in{" "}
-                    {leagueProgressData.levelsNeeded} lvl
-                    {leagueProgressData.levelsNeeded !== 1 ? "s" : ""}
+                    {leagueProgressData.xpNeeded.toLocaleString()} XP
                   </span>
                 </div>
                 <div className="h-1.5 rounded-full overflow-hidden bg-white/[0.06]">
@@ -583,15 +614,6 @@ const Leaderboard = () => {
                     className="h-full bg-red-500 rounded-full transition-all duration-700"
                     style={{ width: `${leagueProgressData.progress}%` }}
                   />
-                </div>
-                <div className="text-right text-[9px] text-zinc-700 mt-1 font-medium">
-                  Level {currentUser.level ?? 1} →{" "}
-                  {
-                    LEAGUE_LEVELS.find(
-                      (l) => l.name === leagueProgressData.nextLeague,
-                    )?.minLevel
-                  }{" "}
-                  for {leagueProgressData.nextLeague}
                 </div>
               </div>
             )}

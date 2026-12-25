@@ -1,14 +1,13 @@
-import { updateUserStats } from "../../../../features/auth/authSlice";
-import { emit as emitGamification } from "@/lib/gamificationBus";
+import { celebrate } from "@/features/gamification/celebrate";
 import { toast } from "sonner";
 
 /**
  * Registers all game-flow socket events and returns a cleanup function.
  * Handles: gameStarted, nextQuestion, leaderboardUpdate, timerSync,
  *          playerFinished, gameOver, playerEliminated, playerEliminatedUpdate,
- *          playerFinishedUpdate, rematchUpdate, userXPUpdated
+ *          playerFinishedUpdate, rematchUpdate, rewardsEarned
  */
-export function registerGameSocketEvents(socket, user, dispatch, setters) {
+export function registerGameSocketEvents(socket, user, setters) {
   const {
     setPlayerTeam, setVsData, setShowVS, setIsStarting,
     setIsPowerQuestion, setCurrentQuestion, setQuestionIndex,
@@ -95,14 +94,6 @@ export function registerGameSocketEvents(socket, user, dispatch, setters) {
     setRematchVotes(data);
   };
 
-  const onUserXPUpdated = ({ xpGained, leveledUp, rankedUp, newBadges, user: updatedUser }) => {
-    dispatch(updateUserStats(updatedUser));
-    if (xpGained > 0) emitGamification({ type: "xp", amount: xpGained });
-    if (leveledUp) emitGamification({ type: "levelUp", level: updatedUser.level });
-    if (rankedUp) emitGamification({ type: "rankUp", league: updatedUser.league });
-    (newBadges || []).forEach((b) => emitGamification({ type: "badge", ...b }));
-  };
-
   socket.on("gameStarted", onGameStarted);
   socket.on("nextQuestion", onNextQuestion);
   socket.on("leaderboardUpdate", onLeaderboardUpdate);
@@ -113,7 +104,7 @@ export function registerGameSocketEvents(socket, user, dispatch, setters) {
   socket.on("playerEliminatedUpdate", onPlayerEliminatedUpdate);
   socket.on("playerFinishedUpdate", onPlayerFinishedUpdate);
   socket.on("rematchUpdate", onRematchUpdate);
-  socket.on("userXPUpdated", onUserXPUpdated);
+  socket.on("rewardsEarned", celebrate);
 
   return () => {
     socket.off("gameStarted", onGameStarted);
@@ -126,6 +117,6 @@ export function registerGameSocketEvents(socket, user, dispatch, setters) {
     socket.off("playerEliminatedUpdate", onPlayerEliminatedUpdate);
     socket.off("playerFinishedUpdate", onPlayerFinishedUpdate);
     socket.off("rematchUpdate", onRematchUpdate);
-    socket.off("userXPUpdated", onUserXPUpdated);
+    socket.off("rewardsEarned", celebrate);
   };
 }

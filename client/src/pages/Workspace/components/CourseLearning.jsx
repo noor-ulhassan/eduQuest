@@ -24,8 +24,7 @@ import { cn } from "@/lib/utils";
 import api from "@/features/auth/authApi";
 import { useNavigate } from "react-router-dom";
 import { useDispatch } from "react-redux";
-import { updateUserStats } from "@/features/auth/authSlice";
-import { emit } from "@/lib/gamificationBus";
+import { celebrate } from "@/features/gamification/celebrate";
 import FlashcardViewer from "./FlashcardViewer";
 import CourseMentor from "./CourseMentor";
 import { MultiStepLoader } from "@/components/ui/multi-step-loader";
@@ -159,23 +158,7 @@ export default function CourseLearning({
         userEmail: user?.email,
       });
 
-      if (response?.data?.user) {
-        const prevUser = user;
-        dispatch(updateUserStats(response.data.user));
-        if (response.data.xpAwarded > 0) {
-          emit({ type: "xp", amount: response.data.xpAwarded });
-        }
-        if (response.data.user.level > (prevUser?.level ?? 0)) {
-          emit({ type: "levelUp", level: response.data.user.level });
-        }
-        if (response.data.user.league !== prevUser?.league) {
-          emit({ type: "rankUp", league: response.data.user.league });
-        }
-        const prevBadges = prevUser?.badges ?? [];
-        (response.data.user.badges ?? [])
-          .filter((b) => !prevBadges.find((pb) => pb.title === b.title))
-          .forEach((b) => emit({ type: "badge", ...b }));
-      }
+      celebrate(response.data);
 
       onProgressUpdate();
 

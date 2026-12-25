@@ -1,11 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { useDispatch } from "react-redux";
 import { toast } from "sonner";
 import confetti from "canvas-confetti";
 import { executeCode } from "../../../lib/piston";
-import { updateUserStats } from "../../../features/auth/authSlice";
-import { store } from "@/store/store";
-import { emit } from "@/lib/gamificationBus";
+import { celebrate } from "@/features/gamification/celebrate";
 import api from "../../../features/auth/authApi";
 import {
   completeProblem as completeProb,
@@ -25,7 +22,6 @@ export function useCodeExecution({
   setSessionXP,
   setSessionSolved,
 }) {
-  const dispatch = useDispatch();
   const pendingTestRef = useRef(null);
   const currentProblemRef = useRef(null);
   const showHintsRef = useRef(false);
@@ -53,31 +49,13 @@ export function useCodeExecution({
     }
   }, [activeTask]);
 
-  const fireBonusToasts = useCallback((response) => {
-    if (response.earnedSpeedBonus) toast.success("Speed bonus earned!");
-    if (response.chapterCompleted) toast.success("Chapter complete! +100 XP bonus");
-    if (response.languageCompleted) toast.success("Language mastered! +500 XP bonus");
-  }, []);
-
   const handleGamificationReward = useCallback(
     (response) => {
-      const prevUser = store.getState().auth.user;
-      dispatch(updateUserStats(response.user));
-      emit({ type: "xp", amount: response.xp });
-      setSessionXP((prev) => prev + (response.xp || 0));
+      celebrate(response);
+      setSessionXP((prev) => prev + response.rewards.xp);
       setSessionSolved((prev) => prev + 1);
-      if (response.user.level > (prevUser?.level || 1)) {
-        emit({ type: "levelUp", level: response.user.level });
-      }
-      if (response.user.league !== prevUser?.league) {
-        emit({ type: "rankUp", league: response.user.league });
-      }
-      const prevBadges = prevUser?.badges || [];
-      (response.user.badges || [])
-        .filter((b) => !prevBadges.find((pb) => pb.title === b.title))
-        .forEach((b) => emit({ type: "badge", ...b }));
     },
-    [dispatch, setSessionXP, setSessionSolved],
+    [setSessionXP, setSessionSolved],
   );
 
   // Live preview: update iframe when code changes
@@ -143,7 +121,6 @@ export function useCodeExecution({
             if (!response.alreadyCompleted) {
               handleGamificationReward(response);
               confetti({ particleCount: 120, spread: 80, origin: { y: 0.7 } });
-              fireBonusToasts(response);
             } else {
               toast.success("Problem solved! (XP already earned)");
             }
@@ -158,7 +135,7 @@ export function useCodeExecution({
     };
     window.addEventListener("message", handler);
     return () => window.removeEventListener("message", handler);
-  }, [isReact, isLivePreview, handleGamificationReward, language, iframeRef, setCompletedProblems, fireBonusToasts]);
+  }, [isReact, isLivePreview, handleGamificationReward, language, iframeRef, setCompletedProblems]);
 
   const resetCode = useCallback(() => {
     if (currentProblem) {
@@ -263,7 +240,6 @@ export function useCodeExecution({
             if (!response.alreadyCompleted) {
               handleGamificationReward(response);
               confetti({ particleCount: 120, spread: 80, origin: { y: 0.7 } });
-              fireBonusToasts(response);
             } else {
               toast.success("Problem solved! (XP already earned)");
             }
@@ -289,7 +265,7 @@ export function useCodeExecution({
   }, [
     code, currentProblem, isRunning, language, isLivePreview, isReact,
     data, iframeRef,
-    setCompletedProblems, fireBonusToasts, handleGamificationReward,
+    setCompletedProblems, handleGamificationReward,
   ]);
 
   const handleInteractiveSolve = useCallback(async () => {
@@ -304,7 +280,6 @@ export function useCodeExecution({
       if (!response.alreadyCompleted) {
         handleGamificationReward(response);
         confetti({ particleCount: 130, spread: 80, origin: { y: 0.7 } });
-        fireBonusToasts(response);
       } else {
         toast.success("Already solved! (XP already earned)");
       }
@@ -313,7 +288,7 @@ export function useCodeExecution({
     } catch {
       toast.error("Failed to save progress");
     }
-  }, [currentProblem, language, fireBonusToasts, handleGamificationReward, setCompletedProblems]);
+  }, [currentProblem, language, handleGamificationReward, setCompletedProblems]);
 
   const handleRunTask = useCallback(async () => {
     if (!activeTask || isRunningTask) return;

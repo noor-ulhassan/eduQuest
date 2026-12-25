@@ -1,10 +1,11 @@
 import express from "express";
-import { getUserQuests, claimReward } from "../controllers/questController.js";
+import { claimReward, openQuestChest, swapDailyQuest } from "../controllers/questController.js";
 import { authenticate } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
-router.get("/", authenticate, getUserQuests);
 router.post("/claim", authenticate, claimReward);
+router.post("/chest", authenticate, openQuestChest);
+router.post("/swap", authenticate, swapDailyQuest);
 
 export default router;

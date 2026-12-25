@@ -2,7 +2,7 @@ import { googleClient } from "../config/googleClient.js";
 import { User } from "../models/user.model.js";
 import { createToken } from "../utils/createTokens.js";
 import bcrypt from "bcryptjs";
-import { checkStreak } from "../utils/streak.js";
+import { syncPlayer } from "../gamification/index.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
@@ -16,8 +16,15 @@ const cookieOptions = {
   maxAge: 7 * 24 * 60 * 60 * 1000,
 };
 
+// Sign-in responses carry the same user object as POST /user/getUser, so the
+// client has complete data (id, streak, gems...) without a reload.
+async function sessionPayload(user, timezone) {
+  const synced = await syncPlayer(user._id, { timezone });
+  return { token: createToken(user), user: { ...synced.toObject(), avatar: synced.avatarUrl } };
+}
+
 export const googleAuth = asyncHandler(async (req, res) => {
-  const { idToken } = req.body;
+  const { idToken, timezone } = req.body;
   if (!idToken) throw new ApiError(400, "Token missing");
 
   const ticket = await googleClient.verifyIdToken({
@@ -54,34 +61,9 @@ export const googleAuth = asyncHandler(async (req, res) => {
     });
   }
 
-  if (user.dayStreak > 0) {
-    user = await checkStreak(user);
-  }
-
-  const token = createToken(user);
-  res.cookie("token", token, cookieOptions);
-
-  return res.json(
-    new ApiResponse(
-      200,
-      {
-        token,
-        user: {
-          name: user.name,
-          email: user.email,
-          avatar: user.avatarUrl,
-          provider: user.provider,
-          xp: user.xp,
-          level: user.level,
-          league: user.league,
-          badges: user.badges,
-          dayStreak: user.dayStreak,
-          role: user.role,
-        },
-      },
-      "Google login successful",
-    ),
-  );
+  const session = await sessionPayload(user, timezone);
+  res.cookie("token", session.token, cookieOptions);
+  return res.json(new ApiResponse(200, session, "Google login successful"));
 });
 
 export const register = asyncHandler(async (req, res) => {
@@ -128,32 +110,11 @@ export const register = asyncHandler(async (req, res) => {
     role,
   });
 
-  const token = createToken(user);
-
+  const session = await sessionPayload(user, req.body.timezone);
   return res
     .status(201)
-    .cookie("token", token, cookieOptions)
-    .json(
-      new ApiResponse(
-        201,
-        {
-          token,
-          user: {
-            name: user.name,
-            email: user.email,
-            avatar: user.avatarUrl,
-            provider: user.provider,
-            xp: user.xp,
-            level: user.level,
-            league: user.league,
-            badges: user.badges,
-            dayStreak: user.dayStreak,
-            role: user.role,
-          },
-        },
-        "Account created Successfully",
-      ),
-    );
+    .cookie("token", session.token, cookieOptions)
+    .json(new ApiResponse(201, session, "Account created Successfully"));
 });
 
 export const login = asyncHandler(async (req, res) => {
@@ -161,7 +122,7 @@ export const login = asyncHandler(async (req, res) => {
   if (!email || !password) {
     throw new ApiError(400, "All fields are required");
   }
-  let user = await User.findOne({ email });
+  const user = await User.findOne({ email });
   if (!user) {
     throw new ApiError(400, "Incorrect email or password");
   }
@@ -181,36 +142,11 @@ export const login = asyncHandler(async (req, res) => {
     await user.save();
   }
 
-  if (user.dayStreak > 0) {
-    user = await checkStreak(user);
-  }
-
-  const token = createToken(user);
-
+  const session = await sessionPayload(user, req.body.timezone);
   return res
     .status(200)
-    .cookie("token", token, cookieOptions)
-    .json(
-      new ApiResponse(
-        200,
-        {
-          token,
-          user: {
-            name: user.name,
-            email: user.email,
-            avatar: user.avatarUrl,
-            provider: user.provider,
-            xp: user.xp,
-            level: user.level,
-            league: user.league,
-            badges: user.badges,
-            dayStreak: user.dayStreak,
-            role: user.role,
-          },
-        },
-        `Welcome back ${user.name}`,
-      ),
-    );
+    .cookie("token", session.token, cookieOptions)
+    .json(new ApiResponse(200, session, `Welcome back ${user.name}`));
 });
 
 export const logout = asyncHandler(async (req, res) => {

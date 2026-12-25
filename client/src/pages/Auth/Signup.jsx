@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useDispatch } from "react-redux";
 import { authSuccess } from "@/features/auth/authSlice";
 import api from "@/features/auth/authApi";
+import { browserTimezone } from "@/lib/timezone";
 import { useNavigate, Link } from "react-router-dom";
 import { motion } from "motion/react";
 import GoogleAuthButton from "./GoogleLogin";
@@ -28,7 +29,7 @@ export default function Signup() {
     e.preventDefault();
     setError("");
     try {
-      const payload = { ...formData };
+      const payload = { ...formData, timezone: browserTimezone() };
       if (logoClicks < 5) {
         delete payload.adminPasscode;
       }

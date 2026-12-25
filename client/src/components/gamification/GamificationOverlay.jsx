@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { motion, AnimatePresence } from "motion/react";
-import { Trophy } from "lucide-react";
+import { motion, AnimatePresence, MotionConfig } from "motion/react";
+import { Gem, Trophy } from "lucide-react";
 import Lottie from "lottie-react";
 import { onEvent } from "@/lib/gamificationBus";
+import BadgeIcon from "./BadgeIcon";
 import {
   playLevelUpSound,
   playBadgeEarnedSound,
@@ -67,7 +68,7 @@ const SPARKS = [
   { tx:  -4, ty:  64 }, { tx:  8, ty:  66 },
 ];
 
-const XPFloat = ({ amount, eventKey }) => (
+const XPFloat = ({ amount, lines = [], eventKey }) => (
   <motion.div
     key={eventKey}
     className="absolute bottom-[32%] left-0 right-0 flex justify-center pointer-events-none"
@@ -176,14 +177,22 @@ const XPFloat = ({ amount, eventKey }) => (
         animate={{ scaleX: 1, opacity: [0, 1, 0.45] }}
         transition={{ delay: 0.06, duration: 0.30, times: [0, 0.32, 1] }}
       />
+
+      {/* Where the XP came from */}
+      {lines.length > 0 && (
+        <p className="mt-2.5 text-[12px] font-bold text-white/70 text-center [text-shadow:0_1px_8px_rgba(0,0,0,0.9)]">
+          {lines.map((line) => `${line.label} +${line.xp}`).join("  ·  ")}
+        </p>
+      )}
     </motion.div>
   </motion.div>
 );
 
-const LevelUpCeremony = ({ level, onDismiss }) => {
+const LevelUpCeremony = ({ level, gems, onDismiss }) => {
   useEffect(() => {
     const t1 = setTimeout(() => {
       confetti({
+        disableForReducedMotion: true,
         particleCount: 150,
         spread: 360,
         startVelocity: 34,
@@ -198,8 +207,8 @@ const LevelUpCeremony = ({ level, onDismiss }) => {
     }, 310);
 
     const t2 = setTimeout(() => {
-      confetti({ particleCount: 60, angle: 58, spread: 54, startVelocity: 60, origin: { x: 0.06, y: 0.52 }, colors: ["#FFD700", "#FFA500", "#FF6B35"], ticks: 80, scalar: 0.8, zIndex: 10000 });
-      confetti({ particleCount: 60, angle: 122, spread: 54, startVelocity: 60, origin: { x: 0.94, y: 0.52 }, colors: ["#FFD700", "#FFA500", "#FF6B35"], ticks: 80, scalar: 0.8, zIndex: 10000 });
+      confetti({ disableForReducedMotion: true, particleCount: 60, angle: 58, spread: 54, startVelocity: 60, origin: { x: 0.06, y: 0.52 }, colors: ["#FFD700", "#FFA500", "#FF6B35"], ticks: 80, scalar: 0.8, zIndex: 10000 });
+      confetti({ disableForReducedMotion: true, particleCount: 60, angle: 122, spread: 54, startVelocity: 60, origin: { x: 0.94, y: 0.52 }, colors: ["#FFD700", "#FFA500", "#FF6B35"], ticks: 80, scalar: 0.8, zIndex: 10000 });
     }, 490);
 
     return () => { clearTimeout(t1); clearTimeout(t2); };
@@ -293,8 +302,8 @@ const LevelUpCeremony = ({ level, onDismiss }) => {
           </div>
         </motion.div>
 
-        {/* New rewards badge */}
-        <motion.div
+        {/* Gems for the new level */}
+        {gems > 0 && <motion.div
           initial={{ opacity: 0, scale: 0.8, y: 12 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={{ delay: 0.4, type: "spring", damping: 18, stiffness: 280 }}
@@ -307,8 +316,8 @@ const LevelUpCeremony = ({ level, onDismiss }) => {
             animate={{ x: "215%" }}
             transition={{ delay: 0.65, duration: 0.72, ease: "easeInOut" }}
           />
-          New rewards unlocked ✦
-        </motion.div>
+          <span className="flex items-center gap-1.5"><Gem className="w-4 h-4 text-cyan-300" aria-hidden="true" /> +{gems} gems</span>
+        </motion.div>}
 
         <p className="text-[10px] text-white/55 mt-0.5 font-medium tracking-wide">
           tap anywhere to dismiss
@@ -318,16 +327,17 @@ const LevelUpCeremony = ({ level, onDismiss }) => {
   );
 };
 
+// Bottom left: toasts use the bottom-right corner
 const BadgeToast = ({ badge, onRemove }) => {
   const s = RARITY[badge.rarity] ?? RARITY.Common;
 
   return (
     <motion.div
-      initial={{ x: 140, opacity: 0, scale: 0.9 }}
+      initial={{ x: -140, opacity: 0, scale: 0.9 }}
       animate={{ x: 0, opacity: 1, scale: 1 }}
-      exit={{ x: 140, opacity: 0, scale: 0.9, transition: { duration: 0.2 } }}
+      exit={{ x: -140, opacity: 0, scale: 0.9, transition: { duration: 0.2 } }}
       transition={{ type: "spring", damping: 22, stiffness: 290 }}
-      className={`absolute bottom-6 right-6 overflow-hidden flex items-center gap-4 pl-0 pr-5 py-4 rounded-2xl bg-[#0d0d0d] border ${s.border} cursor-pointer max-w-[300px] pointer-events-auto`}
+      className={`absolute bottom-6 left-6 overflow-hidden flex items-center gap-4 pl-0 pr-5 py-4 rounded-2xl bg-[#0d0d0d] border ${s.border} cursor-pointer max-w-[300px] pointer-events-auto`}
       style={{ boxShadow: s.glow }}
       onClick={onRemove}
     >
@@ -366,7 +376,7 @@ const BadgeToast = ({ badge, onRemove }) => {
         animate={{ scale: 1, rotate: 0 }}
         transition={{ delay: 0.08, type: "spring", damping: 13, stiffness: 290 }}
       >
-        {badge.icon}
+        <BadgeIcon name={badge.icon} className="w-8 h-8" style={{ color: s.accent }} />
       </motion.span>
 
       {/* Text */}
@@ -387,6 +397,12 @@ const BadgeToast = ({ badge, onRemove }) => {
         >
           {badge.rarity}
         </span>
+        {badge.xp > 0 && (
+          <span className="mt-1 flex items-center gap-2 text-[10px] font-bold text-white/60 tabular-nums">
+            +{badge.xp} XP
+            <span className="flex items-center gap-0.5 text-cyan-300"><Gem className="w-3 h-3" aria-hidden="true" />{badge.gems}</span>
+          </span>
+        )}
       </div>
     </motion.div>
   );
@@ -485,6 +501,17 @@ const RankUpBanner = ({ league, eventKey, onDismiss }) => {
 // How long each event stays visible before auto-advancing (ms)
 const DURATION = { xp: 1900, levelUp: 5500, badge: 4200, rankUp: 3500 };
 
+// Read out by screen readers, since the animations are purely visual
+function describe(ev) {
+  switch (ev?.type) {
+    case "xp": return `${ev.amount} XP earned`;
+    case "levelUp": return `Level up! You reached level ${ev.level}`;
+    case "badge": return `${ev.rarity} badge earned: ${ev.title}`;
+    case "rankUp": return `Rank up! You are now ${ev.league}`;
+    default: return "";
+  }
+}
+
 function soundFor(ev) {
   switch (ev.type) {
     case "xp":    playXPGainSound(); break;
@@ -502,6 +529,7 @@ export default function GamificationOverlay() {
   const autoTimer   = useRef(null);
   const startTimer  = useRef(null);
   const xpAccRef    = useRef(0);
+  const xpLinesRef  = useRef([]);
   const xpTimer     = useRef(null);
 
   // advanceRef always holds the latest closure so setTimeout callbacks never go stale
@@ -525,10 +553,12 @@ export default function GamificationOverlay() {
         // Accumulate rapid XP bursts, then unshift so XP always shows BEFORE
         // the level-up it triggered (both arrive on the same socket event).
         xpAccRef.current += ev.amount;
+        xpLinesRef.current.push(...(ev.lines || []));
         clearTimeout(xpTimer.current);
         xpTimer.current = setTimeout(() => {
-          queueRef.current.unshift({ type: "xp", amount: xpAccRef.current, key: Date.now() });
+          queueRef.current.unshift({ type: "xp", amount: xpAccRef.current, lines: xpLinesRef.current, key: Date.now() });
           xpAccRef.current = 0;
+          xpLinesRef.current = [];
           if (!runningRef.current) {
             runningRef.current = true;
             // Small delay so any same-tick events finish queuing first
@@ -538,7 +568,7 @@ export default function GamificationOverlay() {
         break;
       }
       case "levelUp":
-        queueRef.current.push({ type: "levelUp", level: ev.level, key: Date.now() });
+        queueRef.current.push({ type: "levelUp", level: ev.level, gems: ev.gems, key: Date.now() });
         if (!runningRef.current) {
           runningRef.current = true;
           startTimer.current = setTimeout(() => advanceRef.current(), 80);
@@ -573,13 +603,15 @@ export default function GamificationOverlay() {
   const dismiss = useCallback(() => advanceRef.current(), []);
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="fixed inset-0 pointer-events-none z-[9999]">
+      <div role="status" className="sr-only">{describe(activeEvent)}</div>
       <AnimatePresence>
         {activeEvent?.type === "xp" && (
-          <XPFloat key={activeEvent.key} amount={activeEvent.amount} eventKey={activeEvent.key} />
+          <XPFloat key={activeEvent.key} amount={activeEvent.amount} lines={activeEvent.lines} eventKey={activeEvent.key} />
         )}
         {activeEvent?.type === "levelUp" && (
-          <LevelUpCeremony key={activeEvent.key} level={activeEvent.level} onDismiss={dismiss} />
+          <LevelUpCeremony key={activeEvent.key} level={activeEvent.level} gems={activeEvent.gems} onDismiss={dismiss} />
         )}
         {activeEvent?.type === "badge" && (
           <BadgeToast key={activeEvent.key} badge={activeEvent} onRemove={dismiss} />
@@ -589,5 +621,6 @@ export default function GamificationOverlay() {
         )}
       </AnimatePresence>
     </div>
+    </MotionConfig>
   );
 }
