@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useDispatch } from "react-redux";
 import { authSuccess } from "@/features/auth/authSlice";
 import api from "@/features/auth/authApi";
+import { browserTimezone } from "@/lib/timezone";
 import { useNavigate, Link } from "react-router-dom";
 import { motion } from "motion/react";
 import GoogleAuthButton from "./GoogleLogin";
@@ -24,7 +25,7 @@ export default function Login() {
     setError("");
     const { email, password, adminPasscode } = formData;
     try {
-      const payload = { email, password };
+      const payload = { email, password, timezone: browserTimezone() };
       if (logoClicks >= 5 && adminPasscode) {
         payload.adminPasscode = adminPasscode;
       }

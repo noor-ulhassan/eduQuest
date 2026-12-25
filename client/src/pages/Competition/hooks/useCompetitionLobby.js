@@ -176,7 +176,7 @@ export function useCompetitionLobby({ paramCode, searchParams, user, dispatch, n
       currentGameModeRef, pendingNextQuestion, pushActivityRef,
     };
     const cleanupRoom = registerRoomSocketEvents(socket, user, roomSetters);
-    const cleanupGame = registerGameSocketEvents(socket, user, dispatch, gameSetters);
+    const cleanupGame = registerGameSocketEvents(socket, user, gameSetters);
     return () => { cleanupRoom(); cleanupGame(); };
   }, [socket, user, dispatch]);
 

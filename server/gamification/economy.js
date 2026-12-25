@@ -57,7 +57,7 @@ export function xpLinesFor(activity) {
     case "solve": {
       const factor = (activity.usedHints ? 0.9 : 1) * (isFastSolve(activity) ? 1.25 : 1);
       const lines = [
-        { source: "solve", label: "Problem solved", xp: Math.max(1, Math.round((activity.baseXP || 0) * factor)) },
+        { source: "solve", label: isFastSolve(activity) ? "Fast solve" : "Problem solved", xp: Math.max(1, Math.round((activity.baseXP || 0) * factor)) },
       ];
       if (activity.chapterCompleted) lines.push({ source: "chapter", label: "Playground chapter complete", xp: 100 });
       if (activity.languageCompleted) lines.push({ source: "language", label: "Language mastered", xp: 500 });

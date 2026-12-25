@@ -1,6 +1,7 @@
 // GoogleAuthButton.jsx
 import { GoogleLogin } from "@react-oauth/google";
 import api from "@/features/auth/authApi";
+import { browserTimezone } from "@/lib/timezone";
 import { useDispatch } from "react-redux";
 import { authSuccess } from "@/features/auth/authSlice";
 import { useNavigate } from "react-router-dom";
@@ -13,6 +14,7 @@ export default function GoogleAuthButton({ setError }) {
     try {
       const res = await api.post("/auth/google", {
         idToken: credentialResponse.credential,
+        timezone: browserTimezone(),
       });
       dispatch(
         authSuccess({

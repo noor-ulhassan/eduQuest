@@ -13,6 +13,7 @@ import ScoreScreen from "./ScoreScreen";
 import ContextModal from "./ContextModal";
 import AttemptReviewView from "./AttemptReviewView";
 import { quizApi } from "@/features/documents/ragApiService";
+import { celebrate } from "@/features/gamification/celebrate";
 import { useQuizAttempts } from "@/features/documents/useDocuments";
 
 function gradeFor(pct) {
@@ -121,7 +122,10 @@ function QuizView({ documentId, pdfUrl }) {
         totalQuestions: questions.length,
         qaPairs,
       })
-      .then(() => queryClient.invalidateQueries({ queryKey: ["quiz-attempts", documentId] }))
+      .then((result) => {
+        celebrate(result);
+        queryClient.invalidateQueries({ queryKey: ["quiz-attempts", documentId] });
+      })
       .catch((err) => console.error("Failed to save quiz attempt:", err));
   };
 
