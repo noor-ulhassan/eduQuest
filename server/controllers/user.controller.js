@@ -3,29 +3,15 @@ import PlaygroundProgress from "../models/PlaygroundProgress.js";
 import { CompetitionResult } from "../models/CompetitionResult.model.js";
 import { uploadOnCloudinary } from "../utils/cloudinary.js";
 import fs from "fs/promises";
-import { checkStreak } from "../utils/streak.js";
-import { processEvent, XP_EVENTS } from "../services/GamificationService.js";
+import { playerState, recordActivity, syncPlayer } from "../gamification/index.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 
 export const getUser = asyncHandler(async (req, res) => {
-  if (!req.user) throw new ApiError(401, "Unauthorized");
-
-  return res.json(new ApiResponse(200, { user: req.user }));
-});
-
-export const getMe = asyncHandler(async (req, res) => {
-  const userId = req.user._id;
-  let user = await User.findById(userId).select("-password");
-
-  if (!user) throw new ApiError(404, "User not found");
-
-  if (user.dayStreak > 0) {
-    user = await checkStreak(user);
-  }
-
-  return res.status(200).json(new ApiResponse(200, { user }));
+  // Called when the app opens: also settles streaks that ended meanwhile.
+  const user = await syncPlayer(req.user._id, { timezone: req.body?.timezone });
+  return res.json(new ApiResponse(200, { user }));
 });
 
 
@@ -137,18 +123,9 @@ export const updateUserXP = asyncHandler(async (req, res) => {
     throw new ApiError(400, "xpAmount must be a positive number");
   }
 
-  const user = await User.findOne({ email: req.user.email });
-  if (!user) throw new ApiError(404, "User not found");
+  const { user, rewards } = await recordActivity(req.user._id, { type: "grant", xp: parsedXP, label: "Admin grant" });
 
-  const prevLevel = user.level;
-  await processEvent(user, XP_EVENTS.QUEST_CLAIMED, { xpReward: parsedXP });
-  const leveledUp = user.level > prevLevel;
-
-  return res.status(200).json(
-    new ApiResponse(200, {
-      user: { xp: user.xp, level: user.level, league: user.league, badges: user.badges },
-    }, leveledUp ? "Level Up!" : "XP Updated"),
-  );
+  return res.status(200).json(new ApiResponse(200, { rewards, user: playerState(user) }, "XP Updated"));
 });
 
 export const getUserAnalytics = asyncHandler(async (req, res) => {

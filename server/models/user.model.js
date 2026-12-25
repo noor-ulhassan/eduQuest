@@ -38,6 +38,7 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+    // Only read when filling `stats` for accounts from before gamification v2
     achievementProgress: {
       type: Map,
       of: Number,
@@ -52,6 +53,7 @@ const userSchema = new mongoose.Schema(
         earnedAt: { type: Date, default: Date.now },
       },
     ],
+    // Replaced by lastActiveDay; read once for older accounts
     lastSolvedDate: {
       type: Date,
       default: null,
