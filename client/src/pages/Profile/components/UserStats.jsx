@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { AnimatePresence, motion } from "motion/react";
 import { useOutsideClick } from "@/hooks/use-outside-click";
+import { Gem, Trophy } from "lucide-react";
 
 export const CloseIcon = () => {
   return (
@@ -39,6 +40,8 @@ const UserStats = () => {
   const rank = user?.league || "Bronze";
   const badges = user?.badges?.length || 0;
   const dayStreak = user?.dayStreak || 0;
+  const longestStreak = user?.longestStreak || 0;
+  const gems = user?.gems || 0;
   const avatarUrl = user?.avatarUrl || "/Avatar.png";
 
   const {
@@ -133,6 +136,22 @@ const UserStats = () => {
       textClass: "text-orange-500",
       borderClass: "border-orange-900/50",
     },
+    {
+      label: "Best Streak",
+      value: longestStreak,
+      Icon: Trophy,
+      bg: "bg-zinc-900/50",
+      textClass: "text-zinc-300",
+      borderClass: "border-zinc-800",
+    },
+    {
+      label: "Gems",
+      value: gems,
+      Icon: Gem,
+      bg: "bg-zinc-900/50",
+      textClass: "text-cyan-400",
+      borderClass: "border-zinc-800",
+    },
   ];
 
   return (
@@ -159,6 +178,7 @@ const UserStats = () => {
               exit={{ opacity: 0, transition: { duration: 0.05 } }}
               className="flex absolute top-4 right-4 sm:top-8 sm:right-8 items-center justify-center bg-neutral-800 rounded-full h-10 w-10 shadow-lg z-[60] pointer-events-auto cursor-pointer"
               onClick={() => setActive(false)}
+              aria-label="Close"
             >
               <CloseIcon />
             </motion.button>
@@ -239,12 +259,19 @@ const UserStats = () => {
                         layoutId={`stat-icon-wrapper-${stat.label}-${id}`}
                         className="w-10 h-10 sm:w-14 sm:h-14 shrink-0 flex items-center justify-center"
                       >
-                        <motion.img
-                          layoutId={`stat-icon-${stat.label}-${id}`}
-                          src={stat.icon}
-                          alt={stat.label}
-                          className="w-8 h-8 sm:w-12 sm:h-12 drop-shadow-sm group-hover:scale-110 transition-transform"
-                        />
+                        {stat.Icon ? (
+                          <stat.Icon
+                            aria-hidden="true"
+                            className={`w-7 h-7 sm:w-10 sm:h-10 group-hover:scale-110 transition-transform ${stat.textClass}`}
+                          />
+                        ) : (
+                          <motion.img
+                            layoutId={`stat-icon-${stat.label}-${id}`}
+                            src={stat.icon}
+                            alt={stat.label}
+                            className="w-8 h-8 sm:w-12 sm:h-12 drop-shadow-sm group-hover:scale-110 transition-transform"
+                          />
+                        )}
                       </motion.div>
                       <div className="min-w-0">
                         <motion.p
@@ -274,6 +301,14 @@ const UserStats = () => {
         onClick={() => setActive(!active)}
         className="w-full max-w-md mx-auto mb-4 overflow-hidden border border-white/10 rounded-xl shadow-lg group relative bg-[#111] cursor-pointer transition-all hover:-translate-y-1 hover:shadow-xl"
       >
+        {/* Keyboard way to open the card; its click bubbles to the handler above. */}
+        <button
+          type="button"
+          aria-expanded={active}
+          className="sr-only focus:not-sr-only focus:absolute focus:right-2 focus:top-2 focus:z-20 focus:rounded-md focus:bg-zinc-800 focus:px-2 focus:py-1 focus:text-xs focus:font-bold focus:text-white"
+        >
+          Show all stats
+        </button>
         <div className="p-6 relative z-10 pointer-events-none">
           <div className="flex items-center gap-5">
             <motion.div layoutId={`image-${id}`} className="relative shrink-0">
@@ -347,12 +382,16 @@ const UserStats = () => {
                   layoutId={`stat-icon-wrapper-${stat.label}-${id}`}
                   className="w-10 h-10 shrink-0 flex items-center justify-center"
                 >
-                  <motion.img
-                    layoutId={`stat-icon-${stat.label}-${id}`}
-                    src={stat.icon}
-                    alt={stat.label}
-                    className="w-8 h-8 drop-shadow-sm"
-                  />
+                  {stat.Icon ? (
+                    <stat.Icon aria-hidden="true" className={`w-7 h-7 ${stat.textClass}`} />
+                  ) : (
+                    <motion.img
+                      layoutId={`stat-icon-${stat.label}-${id}`}
+                      src={stat.icon}
+                      alt={stat.label}
+                      className="w-8 h-8 drop-shadow-sm"
+                    />
+                  )}
                 </motion.div>
                 <div className="min-w-0 flex-1">
                   <motion.p
@@ -363,7 +402,7 @@ const UserStats = () => {
                   </motion.p>
                   <motion.p
                     layoutId={`stat-label-${stat.label}-${id}`}
-                    className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider truncate"
+                    className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider leading-tight"
                   >
                     {stat.label}
                   </motion.p>

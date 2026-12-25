@@ -3,21 +3,17 @@ import { useSelector } from "react-redux";
 import { Trophy } from "lucide-react";
 import ProfileHeader from "./components/ProfileHeader";
 import UserStats from "./components/UserStats";
-import SectionCard from "./components/SectionCard";
-import TabNav from "./components/TabNav";
 import CompetitionStats from "@/pages/Homepage/components/CompetitionStats";
 import EmptyState from "./components/EmptyState";
 import EditProfileModal from "./components/EditProfileModal";
 import SkillsDialog from "./components/SkillsDialog";
-import Achievements from "./components/Achievements";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import AchievementsPanel from "@/components/gamification/AchievementsPanel";
+import ActivityHeatmap from "./components/ActivityHeatmap";
+import RewardHistory from "./components/RewardHistory";
+import TitlePicker from "./components/TitlePicker";
 import { useNavigate } from "react-router-dom";
 
 const Profile = () => {
-  const [, setActiveTab] = useState("Overview");
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const { user } = useSelector((state) => state.auth);
   const [skills, setSkills] = useState(user?.skills || []);
@@ -55,45 +51,15 @@ const Profile = () => {
         />
 
         <div className="grid grid-cols-1 xl:grid-cols-[2fr_1fr] gap-6 sm:gap-8 mt-8 sm:mt-12 lg:mt-16">
-          <Tabs
-            defaultValue="Overview"
-            className="space-y-8"
-            onValueChange={setActiveTab}
-          >
-            <TabsList className="bg-transparent border-b border-zinc-800 rounded-none w-full justify-start h-12 p-0 space-x-8">
-              {["Overview", "Projects"].map((tab) => (
-                <TabsTrigger
-                  key={tab}
-                  value={tab}
-                  className="rounded-none border-b-2 border-transparent data-[state=active]:border-white data-[state=active]:bg-transparent data-[state=active]:shadow-none px-0 py-3 font-bold uppercase tracking-wider text-sm text-zinc-500 data-[state=active]:text-white hover:text-zinc-300 transition-colors"
-                >
-                  {tab}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-
-            <TabsContent
-              value="Overview"
-              className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-6 outline-none"
-            >
-              <CompetitionStats />
-            </TabsContent>
-
-            <TabsContent
-              value="Projects"
-              className="animate-in fade-in slide-in-from-bottom-4 duration-500 outline-none"
-            >
-              <SectionCard title="Projects">
-                <EmptyState
-                  message="You don't have any projects yet."
-                  actionText="Go to Project Showcase"
-                  onAction={() => alert("Navigate to Project Showcase")}
-                />
-              </SectionCard>
-            </TabsContent>
-
-
-          </Tabs>
+          <div className="min-w-0 space-y-6">
+            <ActivityHeatmap />
+            <section className="rounded-2xl border border-white/10 bg-[#111111] p-4 sm:p-6">
+              <h2 className="mb-4 font-bold text-metallic">Achievements</h2>
+              <AchievementsPanel />
+            </section>
+            <CompetitionStats />
+            <RewardHistory />
+          </div>
 
           <div className="space-y-8">
             <UserStats
@@ -104,6 +70,7 @@ const Profile = () => {
               badges={user.badges?.length || 0}
               dayStreak={user.dayStreak || 0}
             />
+            <TitlePicker />
             <SkillsDialog skills={skills} />
             <button
               onClick={() => navigate("/leaderboard")}

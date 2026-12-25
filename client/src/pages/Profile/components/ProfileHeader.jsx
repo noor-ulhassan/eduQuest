@@ -86,6 +86,11 @@ const ProfileHeader = ({
                   <h1 className="text-2xl sm:text-3xl font-black text-white truncate drop-shadow-sm">
                     {profile.displayName}
                   </h1>
+                  {user?.activeTitle && (
+                    <p className="text-amber-400 text-xs sm:text-sm font-semibold truncate">
+                      {user.activeTitle}
+                    </p>
+                  )}
                   <p className="text-zinc-400 text-sm sm:text-base font-medium tracking-wide truncate">
                     @{profile.username}
                   </p>
