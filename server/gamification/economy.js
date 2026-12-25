@@ -34,11 +34,9 @@ export const SHOP = {
     id: "streak_repair", name: "Streak Repair", price: 150,
     description: "Bring back a streak you lost in the last two days.",
   },
-  quest_swap: {
-    id: "quest_swap", name: "Extra Quest Swap", price: 30,
-    description: "Swap one more daily quest today.",
-  },
 };
+// One daily quest swap is free each day; further swaps cost gems
+export const QUEST_SWAP_PRICE = 30;
 
 // ── XP for each activity ────────────────────────────────────────────────────
 const FAST_SOLVE_MS = 10 * 60 * 1000;
