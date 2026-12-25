@@ -3,9 +3,8 @@ import { nanoid } from "nanoid";
 import { Course } from "../models/AiCourse.js";
 import { Chapter } from "../models/Chapter.js";
 import Enrollment from "../models/EnrollmentModel.js";
-import { User } from "../models/user.model.js";
 import { callAiModel, callAiModelChat } from "../config/aiProvider.js";
-import { processEvent, computeXP, XP_EVENTS } from "../services/GamificationService.js";
+import { recordActivity, playerState } from "../gamification/index.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
@@ -440,27 +439,24 @@ export const markChapterCompleted = asyncHandler(async (req, res) => {
   }
 
   const finalEnrollment = await Enrollment.findById(enrollment._id);
-  let user = await User.findById(req.user._id);
-  let xpAwarded = 0;
+  let user = req.user;
+  let rewards = null;
   if (chapterIsNew) {
-    const payload = { courseCompleted: isCourseNewlyComplete };
-    user = await processEvent(user, XP_EVENTS.WORKSPACE_CHAPTER, payload);
-    xpAwarded = computeXP(XP_EVENTS.WORKSPACE_CHAPTER, payload);
+    ({ user, rewards } = await recordActivity(
+      req.user._id,
+      { type: "chapter", courseCompleted: isCourseNewlyComplete },
+      { key: `chapter:${course.courseId}:${chapterName}` },
+    ));
     computeAndSave(req.user).catch(() => {});
   }
 
   return res.status(200).json(
     new ApiResponse(200, {
       enrollment: finalEnrollment,
-      xpAwarded,
+      rewards,
       alreadyCompleted: !chapterIsNew,
       courseCompleted: isCourseNewlyComplete,
-      user: {
-        xp: user.xp,
-        level: user.level,
-        league: user.league,
-        badges: user.badges,
-      },
+      user: playerState(user),
     }),
   );
 });
