@@ -55,7 +55,7 @@ export const TRACKS = [
   {
     key: "challenger", name: "Always Ready", category: "Compete", icon: "Swords", stat: "matchesPlayed",
     description: "Finish ranked matches, win or lose",
-    tiers: [tier(1, "Contender", "Common"), tier(10, "Regular", "Common"), tier(50, "Battle-Tested", "Rare")],
+    tiers: [tier(1, "First Match", "Common"), tier(10, "Regular", "Common"), tier(50, "Battle-Tested", "Rare")],
   },
   {
     key: "climber", name: "Division Climber", category: "Compete", icon: "TrendingUp", stat: "bestDivision",
