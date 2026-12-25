@@ -2,6 +2,9 @@ import { User } from "../models/user.model.js";
 import PlaygroundProgress from "../models/PlaygroundProgress.js";
 import { CompetitionResult } from "../models/CompetitionResult.model.js";
 import Enrollment from "../models/EnrollmentModel.js";
+import { LedgerEntry } from "../models/LedgerEntry.js";
+import { currentWeek, weekEndsAt } from "../gamification/divisions.js";
+import { startOfDay } from "../gamification/calendar.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 
@@ -14,18 +17,22 @@ const USER_PROJECT = {
   level: "$user.level",
   league: "$user.league",
   badges: "$user.badges",
+  activeTitle: "$user.activeTitle",
 };
 
 // ─── 1. Global XP Leaderboard ─────────────────────────────────────────────────
 export const getGlobalLeaderboard = asyncHandler(async (req, res) => {
-  const leaderboard = await User.find(
-    {},
-    "name username avatarUrl xp level league badges",
-  )
-    .sort({ xp: -1 })
-    .limit(50);
+  const [leaderboard, ahead] = await Promise.all([
+    User.find({}, "name username avatarUrl xp level league badges activeTitle")
+      .sort({ xp: -1, _id: 1 })
+      .limit(50),
+    // Same order as the list above, so the two always agree
+    User.countDocuments({
+      $or: [{ xp: { $gt: req.user.xp } }, { xp: req.user.xp, _id: { $lt: req.user._id } }],
+    }),
+  ]);
 
-  return res.status(200).json(new ApiResponse(200, { data: leaderboard }));
+  return res.status(200).json(new ApiResponse(200, { data: leaderboard, myRank: ahead + 1 }));
 });
 
 // ─── 2. Playground Leaderboard — top solvers by total problems solved ─────────
@@ -122,23 +129,14 @@ export const getLearnerLeaderboard = asyncHandler(async (req, res) => {
   return res.status(200).json(new ApiResponse(200, { data }));
 });
 
-// ─── 5. Weekly Competition Leaderboard — this week's competition XP ───────────
+// ─── 5. Weekly Leaderboard — all XP earned since Monday 00:00 UTC ─────────────
 export const getWeeklyLeaderboard = asyncHandler(async (req, res) => {
-  const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const week = currentWeek();
 
-  const data = await CompetitionResult.aggregate([
-    { $match: { timestamp: { $gte: weekAgo }, status: "completed" } },
-    {
-      $group: {
-        _id: "$userId",
-        weeklyXP: { $sum: "$xpAwarded" },
-        weeklyWins: {
-          $sum: { $cond: [{ $eq: ["$rank", 1] }, 1, 0] },
-        },
-        weeklyMatches: { $sum: 1 },
-      },
-    },
-    { $sort: { weeklyXP: -1 } },
+  const data = await LedgerEntry.aggregate([
+    { $match: { currency: "xp", source: { $ne: "grant" }, createdAt: { $gte: startOfDay(week) } } },
+    { $group: { _id: "$userId", weeklyXP: { $sum: "$amount" } } },
+    { $sort: { weeklyXP: -1, _id: 1 } },
     { $limit: 50 },
     {
       $lookup: {
@@ -149,15 +147,8 @@ export const getWeeklyLeaderboard = asyncHandler(async (req, res) => {
       },
     },
     { $unwind: { path: "$user", preserveNullAndEmptyArrays: false } },
-    {
-      $project: {
-        ...USER_PROJECT,
-        weeklyXP: 1,
-        weeklyWins: 1,
-        weeklyMatches: 1,
-      },
-    },
+    { $project: { ...USER_PROJECT, weeklyXP: 1 } },
   ]);
 
-  return res.status(200).json(new ApiResponse(200, { data }));
+  return res.status(200).json(new ApiResponse(200, { data, endsAt: weekEndsAt(week) }));
 });
