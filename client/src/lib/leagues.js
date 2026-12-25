@@ -1,13 +1,13 @@
 import { Trophy, Medal, Crown, Shield } from "lucide-react";
 
 export const LEAGUE_LEVELS = [
-  { name: "Bronze",      minLevel: 1   },
-  { name: "Silver",      minLevel: 5   },
-  { name: "Gold",        minLevel: 10  },
-  { name: "Platinum",    minLevel: 25  },
-  { name: "Diamond",     minLevel: 50  },
-  { name: "Master",      minLevel: 75  },
-  { name: "Grandmaster", minLevel: 100 },
+  { name: "Bronze",      minXP: 0      },
+  { name: "Silver",      minXP: 700    },
+  { name: "Gold",        minXP: 2700   },
+  { name: "Platinum",    minXP: 16200  },
+  { name: "Diamond",     minXP: 63700  },
+  { name: "Master",      minXP: 142450 },
+  { name: "Grandmaster", minXP: 252450 },
 ];
 
 export const LEAGUE_STYLE = {
@@ -23,17 +23,16 @@ export const LEAGUE_STYLE = {
 export const getLeagueStyle = (league) =>
   LEAGUE_STYLE[league] ?? LEAGUE_STYLE.Bronze;
 
-export const getLeagueProgress = (level, league) => {
+export const getLeagueProgress = (xp, league) => {
   const idx = LEAGUE_LEVELS.findIndex((l) => l.name === league);
   if (idx === -1 || idx === LEAGUE_LEVELS.length - 1)
-    return { nextLeague: null, levelsNeeded: 0, progress: 100 };
+    return { nextLeague: null, xpNeeded: 0, progress: 100 };
   const curr = LEAGUE_LEVELS[idx];
   const next = LEAGUE_LEVELS[idx + 1];
-  const progress =
-    ((level - curr.minLevel) / (next.minLevel - curr.minLevel)) * 100;
+  const progress = ((xp - curr.minXP) / (next.minXP - curr.minXP)) * 100;
   return {
     nextLeague: next.name,
-    levelsNeeded: Math.max(0, next.minLevel - level),
+    xpNeeded: Math.max(0, next.minXP - xp),
     progress: Math.min(100, Math.max(0, progress)),
   };
 };
