@@ -52,7 +52,7 @@ const WEEKLY_GROUPS = [
   [
     quest("big_week", "Big Week", "Earn 500 XP", "Star", 500, 200, (a) => (a.earnedXp > 0 ? { add: a.earnedXp } : null)),
     quest("study_plan", "Study Plan", "Complete 4 course chapters", "BookOpen", 4, 200, count("chapter")),
-    quest("contender", "Contender", "Finish 3 ranked matches", "Swords", 3, 200, count("match")),
+    quest("arena_regular", "Arena Regular", "Finish 3 ranked matches", "Swords", 3, 200, count("match")),
   ],
 ];
 

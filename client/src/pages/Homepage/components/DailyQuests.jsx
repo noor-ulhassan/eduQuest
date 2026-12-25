@@ -1,394 +1,156 @@
-import React, { useState } from "react";
-import { useDispatch } from "react-redux";
-import { useQueryClient } from "@tanstack/react-query";
-import {
-  Zap,
-  TrendingUp,
-  Brain,
-  Globe,
-  Flame,
-  Mountain,
-  Shield,
-  CheckCircle,
-  Loader2,
-  RefreshCw,
-  Sparkles,
-  Target,
-  Clock,
-  Calendar,
-} from "lucide-react";
-import { claimQuestReward } from "@/features/quests/questsApi";
-import { useQuests } from "@/features/quests/useQuests";
-import { updateUserStats } from "@/features/auth/authSlice";
-import { store } from "@/store/store";
-import { emit } from "@/lib/gamificationBus";
+import { Check, Loader2, RefreshCw, Shield, Shuffle } from "lucide-react";
+import BadgeIcon from "@/components/gamification/BadgeIcon";
+import Countdown from "@/components/gamification/Countdown";
+import Gems from "@/components/gamification/Gems";
+import { claimQuest, openChest, swapQuest } from "@/features/gamification/gamificationApi";
+import { useGameAction } from "@/features/gamification/useGameAction";
+import { useOverview } from "@/features/gamification/useGamification";
+import { cn } from "@/lib/utils";
 
-const ICON_MAP = { Zap, TrendingUp, Brain, Globe, Flame, Mountain };
-
-const QuestCard = ({ quest, onClaim, claiming }) => {
-  const Icon = ICON_MAP[quest.icon] || Zap;
-  const pct = Math.min(100, Math.round((quest.progress / quest.target) * 100));
-  const canClaim = quest.completed && !quest.claimed;
-  const isClaiming = claiming === quest.id;
-  const isClaimed = quest.claimed;
-  const isComplete = quest.completed && !quest.claimed;
+function QuestRow({ quest, swapPrice, onCollect, onSwap, busy }) {
+  const ready = quest.completed && !quest.claimed;
+  const percent = Math.round((quest.progress / quest.target) * 100);
 
   return (
-    <div
-      className={`group relative rounded-xl border overflow-hidden transition-all duration-200 ${
-        isClaimed
-          ? "border-emerald-500/15 bg-emerald-500/[0.03]"
-          : isComplete
-            ? "border-orange-500/40 bg-orange-500/[0.05]"
-            : "border-white/[0.07] bg-white/[0.02] hover:border-white/[0.12] hover:bg-white/[0.03]"
-      }`}
+    <li
+      className={cn(
+        "flex items-center gap-3.5 rounded-xl border p-3.5 transition-colors",
+        ready ? "border-orange-500/40 bg-orange-500/[0.07]" : "border-white/[0.07] bg-white/[0.02]",
+      )}
     >
-      {/* Left accent strip */}
       <div
-        className={`absolute left-0 top-0 bottom-0 w-[3px] rounded-l-xl ${
-          isClaimed
-            ? "bg-emerald-500/50"
-            : isComplete
-              ? "bg-orange-500"
-              : "bg-white/10"
-        }`}
-      />
+        className={cn(
+          "grid w-10 h-10 shrink-0 place-items-center rounded-xl",
+          quest.claimed ? "bg-emerald-500/10 text-emerald-400" : ready ? "bg-orange-500/20 text-orange-400" : "bg-white/[0.05] text-zinc-400",
+        )}
+      >
+        {quest.claimed ? <Check className="w-5 h-5" strokeWidth={3} aria-hidden="true" /> : <BadgeIcon name={quest.icon} className="w-5 h-5" />}
+      </div>
 
-      <div className="pl-4 pr-4 pt-4 pb-3.5">
-        {/* Top row: icon + content + claimed badge */}
-        <div className="flex items-start gap-3">
-          {/* Icon */}
-          <div
-            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-              isClaimed
-                ? "bg-emerald-500/10 border border-emerald-500/15"
-                : isComplete
-                  ? "bg-orange-500/20 border border-orange-500/30"
-                  : "bg-white/[0.04] border border-white/[0.07]"
-            }`}
-          >
-            <Icon
-              className={`w-[18px] h-[18px] ${
-                isClaimed
-                  ? "text-emerald-400"
-                  : isComplete
-                    ? "text-orange-400"
-                    : "text-zinc-500"
-              }`}
-            />
-          </div>
-
-          {/* Content */}
-          <div className="flex-1 min-w-0">
-            <div className="flex items-start justify-between gap-2">
-              <p
-                className={`text-[13px] font-bold leading-tight ${
-                  isClaimed ? "text-zinc-500" : "text-white"
-                }`}
-              >
-                {quest.title}
-              </p>
-
-              {/* State indicator */}
-              {isClaimed ? (
-                <div className="flex items-center gap-1 text-emerald-400 shrink-0">
-                  <CheckCircle className="w-3.5 h-3.5" />
-                  <span className="text-[10px] font-black uppercase tracking-wider">Done</span>
-                </div>
-              ) : (
-                <span
-                  className={`text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 border leading-none ${
-                    isComplete
-                      ? "text-orange-400 bg-orange-500/15 border-orange-500/30"
-                      : "text-amber-400/80 bg-amber-400/8 border-amber-400/15"
-                  }`}
-                >
-                  +{quest.xpReward} XP
-                </span>
-              )}
-            </div>
-
-            <p
-              className={`text-[11px] mt-1 leading-snug ${
-                isClaimed ? "text-zinc-600" : "text-zinc-500"
-              }`}
-            >
-              {quest.description}
-            </p>
-
-            {quest.shieldReward ? (
-              <div className="flex items-center gap-1 mt-1.5">
-                <Shield className="w-3 h-3 text-cyan-400" />
-                <span className="text-[10px] font-bold text-cyan-400">
-                  +{quest.shieldReward} Streak Shield
-                </span>
-              </div>
-            ) : null}
-          </div>
-        </div>
-
-        {/* Progress */}
-        <div className="mt-3 space-y-1.5">
-          <div className="flex justify-between items-center">
-            <span className={`text-[11px] font-medium tabular-nums ${isClaimed ? "text-zinc-600" : "text-zinc-500"}`}>
-              <span className={`font-bold ${isClaimed ? "text-zinc-500" : "text-zinc-300"}`}>
-                {quest.progress}
-              </span>
-              <span className="mx-0.5 text-zinc-700">/</span>
-              <span className="text-zinc-600">{quest.target}</span>
-            </span>
-            <span
-              className={`text-[11px] font-black tabular-nums ${
-                isClaimed
-                  ? "text-emerald-500"
-                  : isComplete
-                    ? "text-orange-400"
-                    : "text-zinc-600"
-              }`}
-            >
-              {pct}%
-            </span>
-          </div>
-
-          {/* Progress bar */}
-          <div className="w-full h-2 bg-white/[0.04] rounded-full overflow-hidden">
+      <div className="min-w-0 flex-1">
+        <p className={cn("text-[13px] font-bold leading-tight", quest.claimed ? "text-zinc-500" : "text-white")}>{quest.title}</p>
+        <p className="mt-0.5 text-xs leading-snug text-zinc-400">{quest.description}</p>
+        {!quest.completed && (
+          <div className="mt-2 flex items-center gap-2.5">
             <div
-              className={`h-full rounded-full transition-all duration-700 ease-out ${
-                isClaimed
-                  ? "bg-emerald-500/70"
-                  : isComplete
-                    ? "bg-orange-500"
-                    : "bg-white/20"
-              }`}
-              style={{ width: `${pct}%` }}
-            />
+              role="progressbar" aria-label={quest.title} aria-valuenow={quest.progress} aria-valuemax={quest.target}
+              className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.07]"
+            >
+              <div className="h-full rounded-full bg-orange-500 transition-[width] duration-700" style={{ width: `${percent}%` }} />
+            </div>
+            <span className="text-[11px] font-semibold tabular-nums text-zinc-400">{quest.progress}/{quest.target}</span>
           </div>
-        </div>
+        )}
+      </div>
 
-        {/* Claim Button */}
-        {canClaim && (
+      <div className="flex shrink-0 flex-col items-end gap-1.5">
+        {ready ? (
           <button
-            onClick={() => onClaim(quest.id, quest.period)}
-            disabled={isClaiming}
-            className="w-full mt-3 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-400 active:scale-[0.98] text-white text-[11px] font-black uppercase tracking-widest transition-all duration-150 flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed border border-orange-400/40"
+            onClick={() => onCollect(quest.id)}
+            disabled={busy}
+            className="rounded-lg bg-orange-500 px-3 py-2 text-xs font-black text-white transition-colors hover:bg-orange-400 disabled:opacity-50"
           >
-            {isClaiming ? (
-              <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Claiming...</>
-            ) : (
-              <><Sparkles className="w-3.5 h-3.5" /> Claim Reward</>
-            )}
+            Collect {quest.xp} XP
+          </button>
+        ) : (
+          <span className={cn("text-xs font-black tabular-nums", quest.claimed ? "text-zinc-600" : "text-amber-400")}>
+            {quest.claimed ? "Collected" : `+${quest.xp} XP`}
+          </span>
+        )}
+        {quest.shields > 0 && !quest.claimed && (
+          <span className="flex items-center gap-1 text-[11px] font-bold text-cyan-300">
+            <Shield className="w-3 h-3" aria-hidden="true" /> +{quest.shields} shield
+          </span>
+        )}
+        {quest.swappable && (
+          <button
+            onClick={() => onSwap(quest.id)}
+            disabled={busy}
+            title={swapPrice ? "Swap for a different quest" : "Swap for a different quest (one free swap a day)"}
+            aria-label={`Swap ${quest.title} for a different quest, ${swapPrice ? `${swapPrice} gems` : "free"}`}
+            className="flex items-center gap-1 text-[11px] font-semibold text-zinc-500 transition-colors hover:text-zinc-200 disabled:opacity-50"
+          >
+            <Shuffle className="w-3 h-3" aria-hidden="true" /> Swap {swapPrice > 0 && <Gems amount={swapPrice} />}
           </button>
         )}
       </div>
+    </li>
+  );
+}
+
+function Chest({ chest, period, done, total, onOpen, busy }) {
+  return (
+    <div className="mt-3 flex items-center gap-3 rounded-xl bg-white/[0.03] px-3.5 py-3">
+      <img
+        src="/chest.gif" alt="" width={36} height={36}
+        className={cn("shrink-0", !chest.ready && "opacity-40 grayscale")}
+      />
+      <p className="min-w-0 flex-1 text-xs text-zinc-400">
+        {chest.claimed ? "Chest opened. New quests soon." : chest.ready ? "All quests done!" : `Finish all ${total} for a bonus chest (${done}/${total})`}
+      </p>
+      {chest.ready ? (
+        <button
+          onClick={() => onOpen(period)}
+          disabled={busy}
+          className="shrink-0 rounded-lg border border-cyan-300/30 bg-cyan-300/10 px-3 py-2 text-xs font-black transition-colors hover:bg-cyan-300/20 disabled:opacity-50"
+        >
+          Open for <Gems amount={chest.gems} />
+        </button>
+      ) : (
+        !chest.claimed && <Gems amount={chest.gems} className="shrink-0 text-xs opacity-60" />
+      )}
     </div>
   );
-};
+}
 
-const SectionHeader = ({ title, subtitle, icon: SectionIcon, color }) => (
-  <div className="flex items-center justify-between mb-3">
-    <div className="flex items-center gap-2">
-      <div className={`w-1.5 h-4 rounded-full ${color}`} />
-      <SectionIcon className="w-3.5 h-3.5 text-zinc-400" />
-      <h3 className="text-[11px] font-extrabold text-metallic uppercase tracking-widest">
-        {title}
-      </h3>
-    </div>
-    <span className="text-[10px] font-medium text-zinc-600 tabular-nums">{subtitle}</span>
-  </div>
-);
+function QuestList({ title, list, actions, busy }) {
+  const done = list.quests.filter((q) => q.completed).length;
+  return (
+    <section aria-label={title} className="p-5">
+      <div className="mb-3 flex items-baseline justify-between">
+        <h3 className="text-sm font-extrabold text-metallic">{title}</h3>
+        <span className="text-xs text-zinc-500"><Countdown to={list.resetsAt} prefix="New in" /></span>
+      </div>
+      <ul className="space-y-2.5">
+        {list.quests.map((quest) => (
+          <QuestRow key={quest.id} quest={quest} swapPrice={list.swapPrice} onCollect={actions.collect} onSwap={actions.swap} busy={busy} />
+        ))}
+      </ul>
+      <Chest chest={list.chest} period={list.period} done={done} total={list.quests.length} onOpen={actions.open} busy={busy} />
+    </section>
+  );
+}
 
 const DailyQuests = () => {
-  const dispatch = useDispatch();
-  const queryClient = useQueryClient();
-  const [claiming, setClaiming] = useState(null);
+  const { data, isLoading, refetch } = useOverview();
+  const collect = useGameAction(claimQuest);
+  const open = useGameAction(openChest);
+  const swap = useGameAction(swapQuest);
+  const busy = collect.isPending || open.isPending || swap.isPending;
 
-  const { data: questsData, isLoading: loading, isError, refetch: load } = useQuests();
-
-  const quests = questsData?.data
-    ? { daily: questsData.data.daily, weekly: questsData.data.weekly }
-    : null;
-  const shields = questsData?.data?.streakShields || 0;
-  const error = isError ? "Failed to load quests" : null;
-
-  const handleClaim = async (questId, period) => {
-    setClaiming(questId);
-    try {
-      const prevUser = store.getState().auth.user;
-      const res = await claimQuestReward(questId, period);
-      if (res.data) {
-        dispatch(updateUserStats(res.data.user));
-
-        if (res.data.xpAwarded)
-          emit({ type: "xp", amount: res.data.xpAwarded });
-        if (res.data.user.level > (prevUser?.level || 1)) {
-          emit({ type: "levelUp", level: res.data.user.level });
-        }
-        if (res.data.user.league !== prevUser?.league) {
-          emit({ type: "rankUp", league: res.data.user.league });
-        }
-        const prevBadges = prevUser?.badges || [];
-        (res.data.user.badges || [])
-          .filter((b) => !prevBadges.find((pb) => pb.title === b.title))
-          .forEach((b) => emit({ type: "badge", ...b }));
-
-        queryClient.invalidateQueries({ queryKey: ["quests"] });
-      }
-    } catch (err) {
-      console.error("[DailyQuests] Claim error:", err);
-    } finally {
-      setClaiming(null);
-    }
-  };
-
-  /* Loading state */
-  if (loading) {
+  if (!data) {
     return (
-      <div className="bg-[#1a1730] rounded-[2rem] p-6 border border-white/[0.07] w-full">
-        <div className="flex items-center justify-between mb-5">
-          <div className="h-5 w-36 bg-white/5 rounded-lg animate-pulse" />
-          <div className="h-5 w-20 bg-white/5 rounded-full animate-pulse" />
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {[0, 1].map((col) => (
-            <div key={col} className="space-y-3">
-              <div className="h-4 w-24 bg-white/5 rounded animate-pulse" />
-              {[0, 1, 2].map((i) => (
-                <div
-                  key={i}
-                  className="h-24 bg-white/[0.03] border border-white/[0.04] rounded-xl animate-pulse"
-                />
-              ))}
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  /* Error state */
-  if (error) {
-    return (
-      <div className="bg-[#1a1730] rounded-[2rem] p-8 border border-white/[0.07] w-full flex flex-col items-center justify-center gap-4 text-center">
-        <div className="w-12 h-12 rounded-2xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center">
-          <Target className="w-5 h-5 text-orange-400" />
-        </div>
-        <div>
-          <p className="text-sm font-bold text-white mb-1">Could not load quests</p>
-          <p className="text-xs text-zinc-500">Check your connection and try again.</p>
-        </div>
-        <button
-          onClick={load}
-          className="px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs font-bold text-zinc-300 flex items-center gap-1.5 transition-all duration-200 active:scale-95"
-        >
-          <RefreshCw className="w-3.5 h-3.5" /> Retry
-        </button>
-      </div>
-    );
-  }
-
-  if (!quests) return null;
-
-  const completedToday = quests.daily.quests.filter((q) => q.completed).length;
-  const completedWeek  = quests.weekly.quests.filter((q) => q.completed).length;
-  const totalDaily     = quests.daily.quests.length;
-  const totalWeekly    = quests.weekly.quests.length;
-  const overallPct     = Math.round(
-    ((completedToday + completedWeek) / Math.max(1, totalDaily + totalWeekly)) * 100,
-  );
-
-  return (
-    <div className="bg-[#1a1730] rounded-[2rem] border border-white/[0.07] w-full overflow-hidden">
-      {/* Header */}
-      <div className="px-6 pt-5 pb-4 border-b border-white/[0.06]">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <img src="/chest.gif" alt="quests" width={48} height={48} className="shrink-0" />
-            <div>
-              <h4 className="font-extrabold text-metallic text-xl leading-tight">
-                Active Quests
-              </h4>
-              <div className="flex items-center gap-2.5 mt-0.5">
-                <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider tabular-nums">
-                  {completedToday}/{totalDaily} Daily
-                </span>
-                <span className="w-0.5 h-0.5 rounded-full bg-zinc-700" />
-                <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider tabular-nums">
-                  {completedWeek}/{totalWeekly} Weekly
-                </span>
-                {overallPct > 0 && (
-                  <>
-                    <span className="w-0.5 h-0.5 rounded-full bg-zinc-700" />
-                    <span className="text-[10px] font-black text-metallic-orange tabular-nums">
-                      {overallPct}% done
-                    </span>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {shields > 0 && (
-              <div
-                className="flex items-center gap-1.5 bg-cyan-500/10 border border-cyan-500/20 px-2.5 py-1 rounded-full"
-                title="Streak Shields"
-              >
-                <Shield className="w-3 h-3 text-cyan-400" />
-                <span className="text-[11px] font-black text-cyan-400 tabular-nums">{shields}</span>
-              </div>
-            )}
-            <button
-              onClick={load}
-              className="w-8 h-8 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.07] flex items-center justify-center transition-all duration-200 active:scale-90"
-              title="Refresh"
-            >
-              <RefreshCw className="w-3.5 h-3.5 text-zinc-500" />
+      <div className="grid min-h-64 w-full place-items-center rounded-[2rem] border border-white/[0.07] bg-[#1a1730] p-8">
+        {isLoading ? (
+          <Loader2 className="w-6 h-6 animate-spin text-zinc-500" aria-label="Loading quests" />
+        ) : (
+          <div className="text-center">
+            <p className="text-sm font-bold text-white">Couldn't load your quests</p>
+            <button onClick={() => refetch()} className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold text-zinc-300 hover:bg-white/10">
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> Try again
             </button>
-          </div>
-        </div>
-
-        {/* Overall progress bar */}
-        {overallPct > 0 && (
-          <div className="mt-4 h-1.5 bg-white/[0.04] rounded-full overflow-hidden">
-            <div
-              className="h-full bg-orange-500 rounded-full transition-all duration-700 ease-out"
-              style={{ width: `${overallPct}%` }}
-            />
           </div>
         )}
       </div>
+    );
+  }
 
-      {/* Quest Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-0 divide-y md:divide-y-0 md:divide-x divide-white/[0.05]">
-        {/* Daily */}
-        <div className="p-5">
-          <SectionHeader
-            title="Daily"
-            subtitle="Resets at Midnight"
-            icon={Clock}
-            color="bg-orange-500"
-          />
-          <div className="flex flex-col gap-2.5">
-            {quests.daily.quests.map((q) => (
-              <QuestCard key={q.id} quest={q} onClaim={handleClaim} claiming={claiming} />
-            ))}
-          </div>
-        </div>
-
-        {/* Weekly */}
-        <div className="p-5">
-          <SectionHeader
-            title="Weekly"
-            subtitle="Resets Monday"
-            icon={Calendar}
-            color="bg-violet-500"
-          />
-          <div className="flex flex-col gap-2.5">
-            {quests.weekly.quests.map((q) => (
-              <QuestCard key={q.id} quest={q} onClaim={handleClaim} claiming={claiming} />
-            ))}
-          </div>
-        </div>
+  const actions = { collect: collect.mutate, open: open.mutate, swap: swap.mutate };
+  return (
+    <div className="w-full overflow-hidden rounded-[2rem] border border-white/[0.07] bg-[#1a1730]">
+      <div className="grid divide-y divide-white/[0.06] md:grid-cols-2 md:divide-x md:divide-y-0">
+        <QuestList title="Daily quests" list={data.quests.daily} actions={actions} busy={busy} />
+        <QuestList title="Weekly quests" list={data.quests.weekly} actions={actions} busy={busy} />
       </div>
     </div>
   );
