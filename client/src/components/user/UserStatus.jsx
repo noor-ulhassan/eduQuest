@@ -353,11 +353,11 @@ const UserStats = () => {
               <motion.div
                 layoutId={`stat-${stat.label}-${id}`}
                 key={i}
-                className={`flex items-center gap-3 p-3 rounded-xl border ${stat.borderClass} ${stat.bg} shadow-sm relative overflow-hidden`}
+                className={`flex items-center gap-2 p-2.5 rounded-xl border ${stat.borderClass} ${stat.bg} shadow-sm relative overflow-hidden`}
               >
                 <motion.div
                   layoutId={`stat-icon-wrapper-${stat.label}-${id}`}
-                  className="w-10 h-10 shrink-0 flex items-center justify-center"
+                  className="w-8 h-8 shrink-0 flex items-center justify-center"
                 >
                   <motion.img
                     layoutId={`stat-icon-${stat.label}-${id}`}
@@ -369,13 +369,13 @@ const UserStats = () => {
                 <div className="min-w-0 flex-1">
                   <motion.p
                     layoutId={`stat-val-${stat.label}-${id}`}
-                    className={`font-black text-lg leading-tight truncate ${stat.textClass} drop-shadow-sm`}
+                    className={`font-black text-base leading-tight truncate ${stat.textClass} drop-shadow-sm`}
                   >
                     {stat.value}
                   </motion.p>
                   <motion.p
                     layoutId={`stat-label-${stat.label}-${id}`}
-                    className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider truncate"
+                    className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wide truncate"
                   >
                     {stat.label}
                   </motion.p>

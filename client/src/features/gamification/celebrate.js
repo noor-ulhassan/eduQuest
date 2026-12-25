@@ -10,13 +10,19 @@ const BADGES_SHOWN = 2; // one at a time on screen, so more would drag on
 /**
  * Show what the player just earned. Every endpoint that pays rewards returns
  * the same `{ rewards, user }`, worked out on the server, so this is the only
- * place that turns rewards into animations and messages.
+ * place that turns rewards into animations and messages. Does nothing for
+ * responses without rewards (null, or only an updated user).
  */
-export function celebrate({ rewards, user } = {}) {
+export function celebrate(result) {
+  const { rewards, user } = result || {};
   if (user) store.dispatch(updateUserStats(user));
   if (!rewards) return;
 
-  if (rewards.xp > 0) emit({ type: "xp", amount: rewards.xp, lines: rewards.lines });
+  if (rewards.xp > 0) {
+    // Badges pay XP too, so list them or the parts wouldn't add up to the total
+    const lines = [...rewards.lines, ...rewards.badges.map(({ title, xp }) => ({ label: title, xp }))];
+    emit({ type: "xp", amount: rewards.xp, lines });
+  }
   if (rewards.level) emit({ type: "levelUp", level: rewards.level.to, gems: rewards.level.gems });
   if (rewards.rank) emit({ type: "rankUp", league: rewards.rank.to });
 

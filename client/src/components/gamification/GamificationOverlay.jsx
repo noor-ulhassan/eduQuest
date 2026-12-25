@@ -327,16 +327,17 @@ const LevelUpCeremony = ({ level, gems, onDismiss }) => {
   );
 };
 
+// Bottom left: toasts use the bottom-right corner
 const BadgeToast = ({ badge, onRemove }) => {
   const s = RARITY[badge.rarity] ?? RARITY.Common;
 
   return (
     <motion.div
-      initial={{ x: 140, opacity: 0, scale: 0.9 }}
+      initial={{ x: -140, opacity: 0, scale: 0.9 }}
       animate={{ x: 0, opacity: 1, scale: 1 }}
-      exit={{ x: 140, opacity: 0, scale: 0.9, transition: { duration: 0.2 } }}
+      exit={{ x: -140, opacity: 0, scale: 0.9, transition: { duration: 0.2 } }}
       transition={{ type: "spring", damping: 22, stiffness: 290 }}
-      className={`absolute bottom-6 right-6 overflow-hidden flex items-center gap-4 pl-0 pr-5 py-4 rounded-2xl bg-[#0d0d0d] border ${s.border} cursor-pointer max-w-[300px] pointer-events-auto`}
+      className={`absolute bottom-6 left-6 overflow-hidden flex items-center gap-4 pl-0 pr-5 py-4 rounded-2xl bg-[#0d0d0d] border ${s.border} cursor-pointer max-w-[300px] pointer-events-auto`}
       style={{ boxShadow: s.glow }}
       onClick={onRemove}
     >

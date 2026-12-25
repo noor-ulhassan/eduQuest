@@ -1,7 +1,6 @@
-import React, { useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
-import { Trophy } from "lucide-react";
 import { useScroll, useTransform } from "motion/react";
 import HeroSection from "./components/HeroSection";
 import FeaturesSection from "./components/FeaturesSection";
@@ -12,6 +11,13 @@ import AchievementsCard from "./components/AchievementsCard";
 // import BadgesCard from "./components/BadgesCard"; // Temporarily hidden for viva
 import CompetitionStats from "./components/CompetitionStats";
 import DailyQuests from "./components/DailyQuests";
+import DailyGoal from "./components/DailyGoal";
+import DivisionCard from "./components/DivisionCard";
+import Gems from "@/components/gamification/Gems";
+import ShopDialog from "@/components/gamification/ShopDialog";
+import WeekResultDialog from "@/components/gamification/WeekResultDialog";
+import { useOverview } from "@/features/gamification/useGamification";
+import { toast } from "sonner";
 import { DottedGlowBackground } from "@/components/ui/dotted-glow-background";
 import { GoogleGeminiEffect } from "@/components/ui/google-gemini-effect";
 import { InfiniteMovingCards } from "@/components/ui/infinite-moving-cards";
@@ -88,6 +94,15 @@ const HomePage = () => {
   const navigate = useNavigate();
   const greeting = useMemo(getGreeting, []);
   const firstName = user?.name?.split(" ")[0] || "there";
+  const { data: overview } = useOverview();
+  const [shopOpen, setShopOpen] = useState(false);
+
+  // Quests finished before a reset but never collected are paid automatically
+  const carried = overview?.carried;
+  useEffect(() => {
+    if (!carried) return;
+    toast.success(`Collected ${carried.xp} XP from ${carried.count === 1 ? "a quest" : `${carried.count} quests`} you finished earlier.`);
+  }, [carried]);
 
   const geminiRef = useRef(null);
   const { scrollYProgress } = useScroll({
@@ -126,42 +141,44 @@ const HomePage = () => {
             }}
           />
           {/* Greeting */}
-          <div className="relative z-10 max-w-[1350px] mx-auto px-4 sm:px-6 pt-4 pb-1">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-metallic mb-5">
+          <div className="relative z-10 max-w-[1350px] mx-auto px-4 sm:px-6 pt-4 pb-1 mb-5 flex items-center justify-between gap-4">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-metallic">
               {greeting},{" "}
               <span className="text-metallic-orange font-extrabold">
                 {firstName}
               </span>
             </h1>
+            <button
+              onClick={() => setShopOpen(true)}
+              aria-label="Open the gem shop"
+              className="shrink-0 rounded-full border border-cyan-300/25 bg-cyan-300/10 px-4 py-1.5 text-sm transition-colors hover:bg-cyan-300/20"
+            >
+              <Gems amount={user.gems || 0} />
+            </button>
           </div>
+          <ShopDialog open={shopOpen} onOpenChange={setShopOpen} overview={overview} />
+          <WeekResultDialog result={overview?.lastWeek} />
 
-          {/* Stats + Cards */}
-          <div className="relative z-10 max-w-[1350px] mx-auto flex flex-col lg:flex-row items-center lg:items-start justify-center gap-6 lg:gap-8 px-4 sm:px-6 mt-3">
+          {/* Stats + Cards: three columns only once they actually fit; between
+              phones and that, the course card sits above the two side columns */}
+          <div className="relative z-10 max-w-[1350px] mx-auto flex flex-col md:flex-row md:flex-wrap min-[1360px]:flex-nowrap items-center md:items-start justify-center gap-6 lg:gap-8 px-4 sm:px-6 mt-3">
             {/* Left Column */}
-            <div className="w-full lg:w-auto flex flex-col gap-6 items-center lg:items-start shrink-0">
+            <div className="w-full md:w-[340px] flex flex-col gap-6 items-center lg:items-start shrink-0">
               <div className="w-full max-w-[340px] space-y-4">
                 <UserStats />
-                <Streak />
-                <button
-                  onClick={() => navigate("/leaderboard")}
-                  className="w-full flex items-center justify-between px-4 py-3 rounded-xl bg-[#111] border border-yellow-500/25 text-sm font-black hover:border-yellow-500/50 transition-colors"
-                >
-                  <span className="flex items-center gap-2 text-metallic">
-                    <img src="/swordgold.png" alt="" width={30} height={30} />
-                    Leaderboard
-                  </span>
-                  <span className="text-metallic-orange text-sm">→</span>
-                </button>
+                <DailyGoal />
+                <Streak onOpenShop={() => setShopOpen(true)} />
+                <DivisionCard />
               </div>
             </div>
 
             {/* Center Column */}
-            <div className="w-full lg:w-auto flex justify-center overflow-x-hidden shrink-0">
+            <div className="w-full md:order-first min-[1360px]:order-none min-[1360px]:w-auto flex justify-center overflow-x-hidden shrink-0">
               <DraggableCards />
             </div>
 
             {/* Right Column */}
-            <div className="w-full lg:w-auto flex flex-col gap-6 items-center lg:items-start shrink-0">
+            <div className="w-full md:w-[340px] flex flex-col gap-6 items-center lg:items-start shrink-0">
               <div className="w-full max-w-[340px] space-y-4">
                 <AchievementsCard />
                 <SmartSuggestion />
