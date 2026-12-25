@@ -4,23 +4,11 @@ import { jest } from '@jest/globals';
 const CompetitionResult = {
   deleteMany: jest.fn(async () => {}),
   insertMany: jest.fn(async () => {}),
-  countDocuments: jest.fn(async () => 0),
 };
-const User = { findById: jest.fn() };
-const processEvent = jest.fn(async (user) => {
-  user.xp += 100;
-  return user;
-});
-const addXP = jest.fn(async (user) => user);
+const recordActivity = jest.fn(async () => ({ user: { xp: 100 }, rewards: { xp: 125, lines: [{ label: 'Match', xp: 100 }] } }));
 
 jest.unstable_mockModule('../models/CompetitionResult.model.js', () => ({ CompetitionResult }));
-jest.unstable_mockModule('../models/user.model.js', () => ({ User }));
-jest.unstable_mockModule('../utils/progression.js', () => ({ addXP }));
-jest.unstable_mockModule('../services/GamificationService.js', () => ({
-  XP_EVENTS: { COMPETITION_FINISHED: 'COMPETITION_FINISHED' },
-  processEvent,
-  computeXP: () => 100,
-}));
+jest.unstable_mockModule('../gamification/index.js', () => ({ recordActivity, playerState: (u) => u }));
 jest.unstable_mockModule('../competition/helpers.js', () => ({
   leaderboardTimers: new Map(),
   broadcastRoomListUpdate: jest.fn(),
@@ -55,7 +43,6 @@ const room = (players, extra = {}) => ({
 beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers();
-  User.findById.mockImplementation(async (id) => ({ _id: id, xp: 0, level: 1, league: 'Bronze', badges: [] }));
 });
 afterEach(() => {
   jest.useRealTimers();
@@ -68,8 +55,7 @@ describe('endGame', () => {
 
     const gameOver = io.emitted.find((e) => e.event === 'gameOver');
     expect(gameOver.data.unranked).toBe('solo');
-    expect(processEvent).not.toHaveBeenCalled();
-    expect(addXP).not.toHaveBeenCalled();
+    expect(recordActivity).not.toHaveBeenCalled();
     expect(CompetitionResult.insertMany).not.toHaveBeenCalled();
   });
 
@@ -79,18 +65,34 @@ describe('endGame', () => {
     await endGame(io, 'ROOM2', room([player('u1', 80)], { startPlayerCount: 2 }));
 
     expect(io.emitted.find((e) => e.event === 'gameOver').data.unranked).toBeNull();
-    expect(processEvent).toHaveBeenCalledTimes(1);
+    expect(recordActivity).toHaveBeenCalledTimes(1);
     expect(CompetitionResult.insertMany).toHaveBeenCalledTimes(1);
   });
 
-  it('awards XP before saving results so a win is not counted twice', async () => {
+  it('pays by placement, saves the XP, and tells each player what they earned', async () => {
     const io = makeIo();
-    await endGame(io, 'ROOM3', room([player('u1', 90), player('u2', 40)], { startPlayerCount: 2 }));
+    const players = [player('u1', 90), player('u2', 40)].map((p) => ({ ...p, socketId: `s-${p.id}` }));
+    await endGame(io, 'ROOM3', room(players, { roomCode: 'ROOM3', startPlayerCount: 2, startTime: 1000 }));
 
-    expect(processEvent).toHaveBeenCalledTimes(2);
-    const lastXpCall = Math.max(...processEvent.mock.invocationCallOrder);
-    const insertCall = CompetitionResult.insertMany.mock.invocationCallOrder[0];
-    expect(lastXpCall).toBeLessThan(insertCall);
+    expect(recordActivity.mock.calls.map(([id, a, o]) => [id, a.placement, o.key])).toEqual([
+      ['u1', 0, 'match:ROOM3:1000'], ['u2', 1, 'match:ROOM3:1000'],
+    ]);
+    const saved = CompetitionResult.insertMany.mock.calls[0][0];
+    expect(saved.map((r) => [r.rank, r.xpAwarded])).toEqual([[1, 100], [2, 100]]);
+    expect(io.emitted.filter((e) => e.event === 'rewardsEarned')).toHaveLength(2);
+  });
+
+  it('counts everyone tied for the top as first', async () => {
+    await endGame(makeIo(), 'ROOM5', room([player('u1', 60), player('u2', 60)], { startPlayerCount: 2 }));
+    expect(recordActivity.mock.calls.map(([, a]) => a.placement)).toEqual([0, 0]);
+    expect(CompetitionResult.insertMany.mock.calls[0][0].map((r) => r.rank)).toEqual([1, 1]);
+  });
+
+  it('gives knocked-out players base XP and nothing to those who never finished', async () => {
+    const out = { ...player('u2', 40), eliminated: true };
+    const gone = { ...player('u3', 0), finished: false };
+    await endGame(makeIo(), 'ROOM6', room([player('u1', 90), out, gone], { startPlayerCount: 3 }));
+    expect(recordActivity.mock.calls.map(([id, a]) => [id, a.score])).toEqual([['u1', expect.any(Number)], ['u2', 0]]);
   });
 
   it('keeps practice mode unranked', async () => {
@@ -98,7 +100,7 @@ describe('endGame', () => {
     await endGame(io, 'ROOM4', room([player('u1', 50), player('u2', 10)], { gameMode: 'practice', startPlayerCount: 2 }));
 
     expect(io.emitted.find((e) => e.event === 'gameOver').data.unranked).toBe('practice');
-    expect(processEvent).not.toHaveBeenCalled();
+    expect(recordActivity).not.toHaveBeenCalled();
     expect(CompetitionResult.insertMany).not.toHaveBeenCalled();
   });
 });

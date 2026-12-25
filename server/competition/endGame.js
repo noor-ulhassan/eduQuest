@@ -1,7 +1,5 @@
 import { CompetitionResult }       from "../models/CompetitionResult.model.js";
-import { processEvent, XP_EVENTS, computeXP } from "../services/GamificationService.js";
-import { addXP }                  from "../utils/progression.js";
-import { User }                   from "../models/user.model.js";
+import { recordActivity, playerState } from "../gamification/index.js";
 import { leaderboardTimers }      from "./helpers.js";
 import { rooms }                  from "./store.js";
 import { broadcastRoomListUpdate } from "./helpers.js";
@@ -95,9 +93,7 @@ export async function endGame(io, roomCode, room) {
     return;
   }
 
-  // Award XP before saving this match's results: awardXP counts past wins
-  // from the DB and adds this one itself, so saving first could count a win twice.
-  await awardXP(io, finalLeaderboard, room, finalLeaderboard.length, isDraw);
+  const xpByPlayer = await payPlayers(io, finalLeaderboard, room, isDraw);
 
   try {
     // Remove any existing DNF records for these players (reconnect scenario)
@@ -108,23 +104,18 @@ export async function endGame(io, roomCode, room) {
     });
 
     const topScore    = finalLeaderboard[0]?.score ?? 0;
-    const totalPlayers = finalLeaderboard.length;
 
     const results = finalLeaderboard.map((p, index) => {
-      const isCompleted     = p.finished && !p.eliminated;
-      const effectivePlacement = (isDraw && p.score === topScore) ? 0 : index;
-      const xpAwarded = (isCompleted && p.score > 0)
-        ? computeXP(XP_EVENTS.COMPETITION_FINISHED, { placement: effectivePlacement, score: p.score || 0, totalPlayers })
-        : 0;
+      const isCompleted = p.finished && !p.eliminated;
       return {
         userId:        p.id,
         roomCode,
         category:      room.category,
         challengeMode: room.challengeMode || "classic",
         difficulty:    room.difficulty,
-        rank:          isCompleted ? index + 1 : null,
+        rank:          isCompleted ? placementOf(p, index, topScore, isDraw) + 1 : null,
         score:         p.score || 0,
-        xpAwarded,
+        xpAwarded:     xpByPlayer.get(String(p.id)) || 0,
         status:        isCompleted ? "completed" : "dnf",
       };
     });
@@ -140,54 +131,37 @@ export async function endGame(io, roomCode, room) {
   scheduleRoomCleanup(io, roomCode, room);
 }
 
-async function awardXP(io, leaderboard, room, totalPlayers = 2, isDraw = false) {
+// Placement 0 is first. Everyone tied for the top in a draw counts as first.
+const placementOf = (entry, index, topScore, isDraw) => (isDraw && entry.score === topScore ? 0 : index);
+
+/** Pay every player who took part. @returns {Promise<Map<string, number>>} XP per player id */
+async function payPlayers(io, leaderboard, room, isDraw) {
   const topScore = leaderboard[0]?.score ?? 0;
-  await Promise.all(leaderboard.map(async (playerEntry, i) => {
-    if (!playerEntry.finished || playerEntry.eliminated) return;
+  const xpByPlayer = new Map();
 
-    // Participation XP even for zero-score finishers
-    if (playerEntry.score <= 0) {
-      try {
-        const user = await User.findById(playerEntry.id);
-        if (user) await addXP(user, 10, {}, { source: "PARTICIPATION", autoSave: true });
-      } catch (_) {}
-      return;
-    }
-
+  await Promise.all(leaderboard.map(async (entry, index) => {
+    if (!entry.finished) return; // ran out of time or left
     try {
-      const user = await User.findById(playerEntry.id);
-      if (!user) return;
+      const { user, rewards } = await recordActivity(
+        entry.id,
+        {
+          type: "match",
+          placement: placementOf(entry, index, topScore, isDraw),
+          // Players knocked out in Survival took part, so they get the base XP
+          score: entry.eliminated ? 0 : entry.score,
+          totalPlayers: leaderboard.length,
+          perfect: entry.perfectScore,
+        },
+        { key: `match:${room.roomCode}:${room.startTime}` },
+      );
+      if (!rewards) return;
+      xpByPlayer.set(String(entry.id), rewards.lines[0].xp);
 
-      const prevXP     = user.xp;
-      const prevLevel  = user.level;
-      const prevLeague = user.league;
-      const prevBadges = new Set((user.badges || []).map(b => b.title));
-
-      const dbWins = await CompetitionResult.countDocuments({ userId: user._id, rank: 1, status: "completed" });
-      const effectivePlacement = (isDraw && playerEntry.score === topScore) ? 0 : i;
-      const totalWins = dbWins + (effectivePlacement === 0 ? 1 : 0);
-
-      await processEvent(user, XP_EVENTS.COMPETITION_FINISHED, {
-        placement: effectivePlacement,
-        score:     playerEntry.score,
-        totalPlayers,
-        totalWins,
-      });
-
-      const xpGained  = Math.max(0, user.xp - prevXP);
-      const leveledUp = user.level > prevLevel;
-      const rankedUp  = user.league !== prevLeague;
-      const newBadges = (user.badges || []).filter(b => !prevBadges.has(b.title));
-
-      const player = room.players.find(p => String(p.id) === String(playerEntry.id));
-      if (player?.socketId) {
-        io.to(player.socketId).emit("userXPUpdated", {
-          xpGained, leveledUp, rankedUp, newBadges,
-          user: { xp: user.xp, level: user.level, league: user.league, badges: user.badges },
-        });
-      }
+      const socketId = room.players.find((p) => String(p.id) === String(entry.id))?.socketId;
+      if (socketId) io.to(socketId).emit("rewardsEarned", { rewards, user: playerState(user) });
     } catch (err) {
-      console.error(`[Socket] Error awarding XP for ${playerEntry.name}:`, err);
+      console.error(`[Socket] Error awarding XP for ${entry.name}:`, err);
     }
   }));
+  return xpByPlayer;
 }
