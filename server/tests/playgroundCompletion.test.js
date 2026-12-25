@@ -7,29 +7,18 @@ const PlaygroundProgress = {
   findOneAndUpdate: jest.fn(),
   findOne: jest.fn(),
   create: jest.fn(),
+  updateOne: jest.fn(async () => {}),
 };
 const Curriculum = { findOne: jest.fn() };
-const fakeUser = () => ({ _id: 'u1', xp: 0, level: 1, league: 'Bronze', badges: [], dayStreak: 1, save: jest.fn() });
-const User = { findById: jest.fn() };
 const verifyPistonSolution = jest.fn();
-const processEvent = jest.fn(async (user) => user);
+const recordActivity = jest.fn();
 
 jest.unstable_mockModule('../models/PlaygroundProgress.js', () => ({ default: PlaygroundProgress }));
 jest.unstable_mockModule('../models/TopicPerformance.js', () => ({ default: {} }));
 jest.unstable_mockModule('../models/Curriculum.js', () => ({ Curriculum }));
-jest.unstable_mockModule('../models/user.model.js', () => ({ User }));
-jest.unstable_mockModule('../utils/streak.js', () => ({ incrementStreak: async (u) => u }));
-jest.unstable_mockModule('../utils/questEngine.js', () => ({
-  onPlaygroundSolve: jest.fn(async () => {}),
-  updateStreakKeeperQuest: jest.fn(async () => {}),
-}));
+jest.unstable_mockModule('../gamification/index.js', () => ({ recordActivity, playerState: (u) => u }));
 jest.unstable_mockModule('../services/SuggestionEngine.js', () => ({ computeAndSave: jest.fn(async () => {}) }));
 jest.unstable_mockModule('../services/solutionVerifier.js', () => ({ verifyPistonSolution }));
-jest.unstable_mockModule('../services/GamificationService.js', () => ({
-  XP_EVENTS: { PROBLEM_SOLVED: 'P', CHAPTER_COMPLETED: 'C', LANGUAGE_MASTERED: 'L' },
-  processEvent,
-  computeXP: () => 10,
-}));
 
 const { completeProblem } = await import('../controllers/playgroundController.js');
 
@@ -55,7 +44,7 @@ beforeEach(() => {
   Curriculum.findOne.mockResolvedValue(curriculum());
   PlaygroundProgress.exists.mockResolvedValue(null);
   PlaygroundProgress.findOneAndUpdate.mockResolvedValue({ completedProblems: ['p1'] });
-  User.findById.mockResolvedValue(fakeUser());
+  recordActivity.mockResolvedValue({ user: { xp: 10 }, rewards: { xp: 10, lines: [{ label: 'Problem solved', xp: 10 }] } });
 });
 
 describe('completeProblem', () => {
@@ -71,14 +60,19 @@ describe('completeProblem', () => {
     const { status } = await runHandler(completeProblem, req({ code: 'wrong' }));
     expect(status).toBe(422);
     expect(PlaygroundProgress.findOneAndUpdate).not.toHaveBeenCalled();
-    expect(processEvent).not.toHaveBeenCalled();
+    expect(recordActivity).not.toHaveBeenCalled();
   });
 
   it('saves progress when the server-side tests pass', async () => {
     verifyPistonSolution.mockResolvedValue({ supported: true, passed: true });
     const { status, body } = await runHandler(completeProblem, req({ code: 'const message = 1;' }));
     expect(status).toBe(200);
-    expect(body.data.xp).toBe(10);
+    expect(body.data.rewards.xp).toBe(10);
+    expect(recordActivity).toHaveBeenCalledWith(
+      'u1',
+      expect.objectContaining({ type: 'solve', baseXP: 10, chapterCompleted: false, languageCompleted: false }),
+      { key: 'solve:javascript:p1' },
+    );
     expect(verifyPistonSolution).toHaveBeenCalledWith(
       expect.objectContaining({ language: 'javascript', code: 'const message = 1;' }),
     );
@@ -90,6 +84,21 @@ describe('completeProblem', () => {
     const { status } = await runHandler(completeProblem, req({ code: 'x' }));
     expect(status).toBe(503);
     expect(PlaygroundProgress.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it('recognises the solve that finishes the chapter and the language', async () => {
+    verifyPistonSolution.mockResolvedValue({ supported: true, passed: true });
+    PlaygroundProgress.findOneAndUpdate.mockResolvedValue({ completedProblems: ['p1', 'p2'] });
+    await runHandler(completeProblem, req({ code: 'x' }));
+    expect(recordActivity.mock.calls[0][1]).toMatchObject({ chapterCompleted: true, languageCompleted: true });
+  });
+
+  it('un-marks the problem if the reward could not be paid', async () => {
+    verifyPistonSolution.mockResolvedValue({ supported: true, passed: true });
+    recordActivity.mockRejectedValue(new Error('db down'));
+    const { error } = await runHandler(completeProblem, req({ code: 'x' }));
+    expect(error.message).toBe('db down');
+    expect(PlaygroundProgress.updateOne).toHaveBeenCalledWith(expect.anything(), { $pull: { completedProblems: 'p1' } });
   });
 
   it('skips verification for already-solved problems', async () => {

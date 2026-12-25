@@ -1,58 +1,31 @@
-import {
-  getOrInitQuests,
-  enrichQuestDoc,
-  claimQuestReward,
-} from "../utils/questEngine.js";
+import { claimQuest, describeQuests, openChest, playerState, swapQuest } from "../gamification/index.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 
-export const getUserQuests = asyncHandler(async (req, res) => {
-  const userId = req.user._id;
+// Quests themselves are part of GET /gamification/overview.
+const requireId = (value, name) => {
+  if (typeof value !== "string" || !value) throw new ApiError(400, `${name} is required`);
+  return value;
+};
 
-  const [daily, weekly] = await Promise.all([
-    getOrInitQuests(userId, "daily"),
-    getOrInitQuests(userId, "weekly"),
-  ]);
-
-  return res.status(200).json(
-    new ApiResponse(200, {
-      daily: enrichQuestDoc(daily),
-      weekly: enrichQuestDoc(weekly),
-      streakShields: req.user.streakShields || 0,
-    }),
-  );
-});
+const sendRewards = (res, { duplicate, user, rewards }) => {
+  if (duplicate) throw new ApiError(409, "Reward already collected");
+  return res.status(200).json(new ApiResponse(200, { rewards, user: playerState(user) }));
+};
 
 export const claimReward = asyncHandler(async (req, res) => {
-  const userId = req.user._id;
-  const { questId, period } = req.body;
+  const questId = requireId(req.body.questId, "questId");
+  return sendRewards(res, await claimQuest(req.user, questId));
+});
 
-  if (!questId || !period) {
-    throw new ApiError(400, "questId and period are required");
-  }
+export const openQuestChest = asyncHandler(async (req, res) => {
+  const period = requireId(req.body.period, "period");
+  return sendRewards(res, await openChest(req.user, period));
+});
 
-  const { user, xpAwarded, shieldAwarded } = await claimQuestReward(
-    userId,
-    questId,
-    period,
-  );
-
-  return res.status(200).json(
-    new ApiResponse(
-      200,
-      {
-        xpAwarded,
-        shieldAwarded,
-        user: {
-          xp: user.xp,
-          level: user.level,
-          league: user.league,
-          badges: user.badges,
-          streakShields: user.streakShields,
-        },
-      },
-      `+${xpAwarded} XP claimed!`,
-    ),
-  );
+export const swapDailyQuest = asyncHandler(async (req, res) => {
+  const questId = requireId(req.body.questId, "questId");
+  const doc = await swapQuest(req.user, questId);
+  return res.status(200).json(new ApiResponse(200, { daily: describeQuests(doc, req.user) }));
 });
